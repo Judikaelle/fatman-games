@@ -1018,15 +1018,18 @@ class Window(Adw.ApplicationWindow):
                 done(result, err)
 
             def bg():
-                err = None
+                err = result = None
                 try:
                     if restart and not steam.shutdown():
                         raise RuntimeError("Steam ne s'est pas fermé à temps.")
                     result = work()
-                except (OSError, RuntimeError, ValueError) as e:
-                    err, result = e, None
+                except Exception as e:  # noqa: BLE001 : le drapeau doit toujours retomber
+                    err = e
                 if restart:
-                    steam.start()
+                    try:
+                        steam.start()
+                    except Exception as e:  # noqa: BLE001
+                        err = err or e
                 GLib.idle_add(lambda: (finish(result, err), False)[1])
             threading.Thread(target=bg, daemon=True).start()
 
@@ -1062,9 +1065,10 @@ class Window(Adw.ApplicationWindow):
         def bg():
             try:
                 added = steamsync.flush_pending()
-            except (OSError, RuntimeError, ValueError):
-                added = []
-            GLib.idle_add(self._steam_synced, added)
+                err = None
+            except Exception as e:  # noqa: BLE001 : le drapeau doit toujours retomber
+                added, err = [], e
+            GLib.idle_add(self._steam_synced, added, err)
         threading.Thread(target=bg, daemon=True).start()
 
     def _steam_synced(self, added, err=None) -> bool:
@@ -1112,6 +1116,9 @@ class Window(Adw.ApplicationWindow):
         g = library.get(slug)
         if not g or not g.steam_shortcut:
             return
+        if self.steam_syncing:
+            self.toast("Steam est en cours de mise à jour, réessaie dans un instant.")
+            return
 
         def done(_appid, err):
             if err:
@@ -1126,6 +1133,9 @@ class Window(Adw.ApplicationWindow):
         games = [g for g in library.all_games() if g.status == library.READY and g.steam_shortcut]
         if not games:
             self.toast("Aucun jeu n'est dans Steam.")
+            return
+        if self.steam_syncing:
+            self.toast("Steam est en cours de mise à jour, réessaie dans un instant.")
             return
 
         def work():
@@ -1152,6 +1162,9 @@ class Window(Adw.ApplicationWindow):
             return
         if g.status != library.READY:
             self.toast("Choisis d'abord le .exe du jeu.")
+            return
+        if self.steam_syncing:
+            self.toast("Steam est en cours de mise à jour, réessaie dans un instant.")
             return
         if g.steam_shortcut:
             def work():
