@@ -13,7 +13,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from . import APP_ID, APP_NAME, audio, config, covers, desktop, library, proton, repack, saves, steam, steamsync, timefmt  # noqa: E402
-from .pages import cover_picker, detail, preferences  # noqa: E402
+from .pages import cover_picker, detail, preferences, stats as stats_page  # noqa: E402
 from .detect import find_executables, guess_name, human_size, installer_kind, obvious_exe  # noqa: E402
 
 MAX_CANDIDATES = 15
@@ -180,6 +180,7 @@ class Window(Adw.ApplicationWindow):
         header.pack_end(refresh)
         main_menu = Gio.Menu()
         prefs_section = Gio.Menu()
+        prefs_section.append("Statistiques", "win.stats")
         prefs_section.append("Préférences", "win.preferences")
         main_menu.append_section(None, prefs_section)
         steam_section = Gio.Menu()
@@ -246,6 +247,9 @@ class Window(Adw.ApplicationWindow):
         prefs = Gio.SimpleAction.new("preferences", None)
         prefs.connect("activate", lambda *_: preferences.present(self))
         self.add_action(prefs)
+        stats_act = Gio.SimpleAction.new("stats", None)
+        stats_act.connect("activate", lambda *_: self.show_stats())
+        self.add_action(stats_act)
 
         self._last_minute = int(time.time() // 60)
         GLib.timeout_add_seconds(3, self._poll_running)
@@ -297,7 +301,16 @@ class Window(Adw.ApplicationWindow):
         self.detail_page = detail.build(self, g)
         self.nav.push(self.detail_page)
 
-    def _on_popped(self, _nav, _page) -> None:
+    def show_stats(self) -> None:
+        """Pousse la page Statistiques, sauf si elle est déjà affichée."""
+        page = self.nav.get_visible_page()
+        if page and page.get_tag() == "stats":
+            return
+        self.nav.push(stats_page.build(self))
+
+    def _on_popped(self, _nav, page) -> None:
+        if page.get_tag() == "stats":
+            return
         self.detail_slug = None
         self.detail_page = None
 

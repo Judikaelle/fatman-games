@@ -4,11 +4,13 @@ Ne dépend pas de ui.py au chargement (import circulaire) : les aides d'image so
 à l'intérieur des fonctions, les actions passent par les `win.*` déjà enregistrées.
 """
 
+import threading
+import time
 from pathlib import Path
 
 from gi.repository import Adw, GLib, Gtk
 
-from .. import config, library, saves, timefmt
+from .. import config, library, saves, stats, timefmt
 from ..detect import human_size
 
 HERO_H = 260
@@ -26,7 +28,7 @@ def _signature(win, g: library.Game) -> tuple:
     """Tout ce que la page affiche : si rien ne change, inutile de la reconstruire."""
     return (g.name, g.status, g.slug in win.running, int(g.playtime // 60), g.last_played, g.installed_at,
             g.steam_shortcut, g.steam_pending, g.proton, tuple(p.name for p in saves.backups(g.slug)[:MAX_SAVES]),
-            _mtime(g.hero), _mtime(g.cover), _mtime(g.logo))
+            _mtime(g.hero), _mtime(g.cover), _mtime(g.logo), _mtime(g.dir / stats.SESSIONS))
 
 
 def _target(g: library.Game) -> GLib.Variant:
@@ -101,6 +103,30 @@ def _facts(g: library.Game) -> Gtk.Widget:
     return Gtk.Label(label=" · ".join(facts), xalign=0, wrap=True, css_classes=["dim-label"])
 
 
+def _activity_group(win, g: library.Game) -> Adw.PreferencesGroup:
+    """« Activité » : semaine et 12 mois du jeu, calculés dans un fil ; masqué sans aucune session."""
+    from .stats import histogram
+    grp = Adw.PreferencesGroup(title="Activité", visible=False)
+    if not stats.load(g.dir):
+        return grp
+    week_row = Adw.ActionRow(title="Cette semaine")
+    grp.add(week_row)
+    holder = Gtk.Box(margin_top=6)
+    grp.add(holder)
+
+    def work():
+        data = stats.game_summary(g, time.time())
+
+        def show():
+            week_row.set_title(f"Cette semaine : {timefmt.duration(data['week']) or '0 min'}")
+            holder.append(histogram(data["months"], 120))
+            grp.set_visible(True)
+        GLib.idle_add(lambda: show() or False)
+
+    threading.Thread(target=work, daemon=True).start()
+    return grp
+
+
 def _steam_group(g: library.Game) -> Adw.PreferencesGroup:
     waiting = g.status == library.READY and g.steam_pending
     grp = Adw.PreferencesGroup(title="Steam")
@@ -171,6 +197,7 @@ def _content(win, page, g: library.Game) -> Gtk.Widget:
                   margin_start=18, margin_end=18)
     col.append(_header(win, page, g))
     col.append(_facts(g))
+    col.append(_activity_group(win, g))
     col.append(_steam_group(g))
     col.append(_saves_group(win, g))
     for title, rows in [
