@@ -42,31 +42,36 @@ Facultatif : `mangohud` et `gamescope` pour les réglages correspondants, `notif
 4. À la fin, tu reçois une **notification**. Si un `.exe` ressort nettement, il est retenu tout seul et le jeu est prêt. Sinon, l'appli te propose les candidats.
    La **musique de l'installateur est coupée**, fréquente dans les repacks, il **ne peut pas ouvrir son site web**, et la vérification QuickSFV et DirectX ne se lancent pas à la fin.
 5. Si l'installation automatique ne donne rien, la carte passe en **Échec**. *Journal d'installation* donne le détail, et **Réessayer avec la fenêtre** relance l'installateur normalement.
-6. Le jeu apparaît en carte. Lance-le avec **Jouer**, par un double-clic sur la jaquette, depuis le menu du bureau, ou depuis Steam.
+6. Le jeu apparaît en carte. Lance-le avec **Jouer** (sur la carte ou sur sa page), depuis le menu du bureau, ou depuis Steam.
 
 ### Les cartes
 
-- **Jaquette** : l'appli cherche le nom du jeu sur la boutique Steam (seul le nom est envoyé) et garde l'image dans `cover.jpg`. Sans correspondance, la carte affiche un dégradé avec l'icône du `.exe`. Pour changer la jaquette, remplace `cover.jpg` par n'importe quelle image verticale.
+- **Page du jeu** : un clic sur la jaquette (ou Entrée / Espace sur une carte sélectionnée au clavier) ouvre la page du jeu. Un double-clic ne lance plus le jeu : utilise **Jouer**. Retour avec la flèche en haut à gauche, ou avec le bouton précédent de la souris.
+- **Jaquette** : l'appli cherche le nom du jeu sur la boutique Steam (seul le nom est envoyé) et garde l'image dans `cover.jpg`. Sans correspondance, la carte affiche un dégradé avec l'icône du `.exe`. Pour la changer, ouvre la page du jeu et choisis **Changer la jaquette…** : un résultat de la recherche Steam, ou une image de ton disque (PNG, JPEG ou WebP). **Revenir à l'automatique** remet la jaquette trouvée automatiquement. Pas besoin de remplacer `cover.jpg` à la main. Si le jeu est dans Steam, la nouvelle jaquette y est renvoyée.
 - **Temps de jeu** et date de dernière partie, comptés quelle que soit la façon de lancer le jeu (appli, menu ou Steam).
 - **Badges** : *Installation*, avec une barre de progression ; *À configurer*, quand le `.exe` reste à choisir ; *Échec*, quand l'installation automatique n'a rien installé ; *En attente de Steam*, quand le jeu sera ajouté à la fermeture de Steam ; *En cours*, avec un bouton Arrêter.
 - **Recherche** par nom, avec le champ en haut de la fenêtre.
 
-### Menu « ⋮ » de chaque jeu
+### Page du jeu
+
+La page du jeu regroupe toutes les actions, dans l'ordre : le bandeau (Jouer ou Arrêter), les informations, la section **Steam**, les **Saves**, puis les réglages, la jaquette et les actions avancées.
 
 | Action | Effet |
 |---|---|
-| Réglages… | MangoHud, Gamescope, version de Proton, manette Xbox, options de lancement, variables d'environnement |
-| Changer le .exe… | Relance la détection, ou permet de choisir le fichier à la main |
-| Ajouter à Steam / Retirer de Steam | Raccourci « jeu non-Steam » avec la jaquette, pour Big Picture et la manette |
-| Mettre à jour dans Steam | Renvoie le nom, les images et le lancement vers le raccourci existant |
-| Annuler l'ajout à Steam | Abandonne l'ajout en attente d'un jeu (Steam n'est pas touché) |
-| Sauvegarder les saves | Archive le profil Windows du jeu (voir plus bas) |
-| Restaurer des saves… | Choix d'une sauvegarde par date |
+| Réglages du jeu… | MangoHud, Gamescope, version de Proton, manette Xbox, options de lancement, variables d'environnement |
+| Ajouter / Retirer / Mettre à jour (section Steam) | Raccourci « jeu non-Steam » avec la jaquette, pour Big Picture et la manette. Mettre à jour renvoie le nom, les images et le lancement vers le raccourci existant |
+| Annuler l'ajout | Abandonne l'ajout en attente d'un jeu (Steam n'est pas touché) |
+| Sauvegarder maintenant | Archive le profil Windows du jeu (voir plus bas) |
+| Restaurer (sur chaque sauvegarde) / Toutes les sauvegardes… | Remet en place une sauvegarde ; les 5 plus récentes sont listées dans *Saves* |
+| Changer la jaquette… | Résultat de la recherche Steam, image de ton disque, ou retour à l'automatique (voir « Les cartes ») |
 | Ouvrir le dossier | Ouvre `C:\Games` du jeu |
 | Journal d'installation / du dernier lancement | Pour comprendre un problème |
+| Changer le .exe… | Relance la détection, ou permet de choisir le fichier à la main |
 | Forcer l'arrêt | Tue tous les processus Windows du jeu |
 | Supprimer l'installateur… | Supprime le `setup.exe` téléchargé (définitif, sans corbeille) |
 | Désinstaller… | Supprime le jeu. Les saves sont sauvegardées avant (option cochée par défaut) et le raccourci Steam est retiré. |
+
+Le menu « ⋮ » de la carte ne garde que les actions courantes : Réglages…, les entrées Steam (Ajouter, Retirer, Mettre à jour, ou Annuler l'ajout), Ouvrir le dossier et Désinstaller….
 
 ### Réglages par jeu
 
@@ -85,9 +90,9 @@ Les réglages sont pris en compte au lancement suivant et notés en tête de `la
 
 Steam réécrit `shortcuts.vdf` quand il se ferme : l'appli n'écrit donc que Steam fermé.
 
-- **Automatique** : avec l'option « Ajouter à Steam », le jeu est ajouté dès qu'il est prêt si Steam est fermé. Si Steam est ouvert, la carte affiche **En attente de Steam**, et le jeu est ajouté dès que tu fermes Steam (dans les 3 secondes) tant que FatMan est ouvert, sinon au prochain lancement de FatMan. Le bouton **Redémarrer Steam** du message ferme Steam, ajoute le jeu et relance Steam. Rien n'est jamais fermé sans ton clic. **Annuler l'ajout à Steam** (menu ⋮) abandonne l'attente.
+- **Automatique** : avec l'option « Ajouter à Steam », le jeu est ajouté dès qu'il est prêt si Steam est fermé. Si Steam est ouvert, la carte affiche **En attente de Steam**, et le jeu est ajouté dès que tu fermes Steam (dans les 3 secondes) tant que FatMan est ouvert, sinon au prochain lancement de FatMan. Le bouton **Redémarrer Steam** du message ferme Steam, ajoute le jeu et relance Steam. Rien n'est jamais fermé sans ton clic. **Annuler l'ajout à Steam** (menu ⋮ ou page du jeu) abandonne l'attente.
 - **Manuel** : « Ajouter à Steam », « Retirer de Steam » et « Mettre à jour dans Steam » demandent de redémarrer Steam s'il est ouvert.
-- **Mise à jour** : « Mettre à jour dans Steam » (menu ⋮) renvoie un jeu ; le menu en haut à droite propose « Mettre à jour tous les jeux dans Steam ».
+- **Mise à jour** : « Mettre à jour dans Steam » (menu ⋮ ou page du jeu) renvoie un jeu ; le menu en haut à droite propose « Mettre à jour tous les jeux dans Steam ».
 - **Temps de jeu** : Steam ne le voit pas pour ces raccourcis, car le jeu passe par l'appli. FatMan le compte et l'affiche sur la carte.
 
 ### Sauvegarde des saves
@@ -98,7 +103,7 @@ La plupart des jeux rangent leurs sauvegardes dans le profil Windows du jeu (`Do
 <dossier des jeux>/_sauvegardes/<id>-AAAAMMJJ-HHMMSS.tar.gz
 ```
 
-Une sauvegarde est faite automatiquement avant chaque désinstallation, sauf si tu décoches l'option. Après une réinstallation sous le même nom, *Restaurer des saves…* les remet en place.
+Une sauvegarde est faite automatiquement avant chaque désinstallation, sauf si tu décoches l'option. Après une réinstallation sous le même nom, *Restaurer* dans la section *Saves* de la page du jeu les remet en place.
 
 ## Où sont les choses
 
@@ -121,7 +126,9 @@ Une sauvegarde est faite automatiquement avant chaque désinstallation, sauf si 
 
 ## Configuration
 
-Le fichier `~/.config/fatman-games/config.json` est facultatif :
+Les réglages généraux se changent dans **Préférences** (menu ☰ en haut à droite, ou `Ctrl+,`) : dossier des jeux, Proton par défaut et options d'installation. Ils sont enregistrés à chaque changement.
+
+Le fichier `~/.config/fatman-games/config.json` reste possible à la main. Il est facultatif :
 
 ```json
 {
@@ -199,6 +206,9 @@ fatman_games/
   desktop.py            entrées de menu, icônes, notifications
   audio.py              sourdine de la musique des installateurs (PipeWire)
   ui.py                 fenêtre GTK4 / libadwaita (grille de cartes)
+  pages/detail.py       page du jeu (actions, Steam, saves, réglages)
+  pages/preferences.py  fenêtre Préférences
+  pages/cover_picker.py choix de la jaquette
 tests/test_core.py      python3 -m unittest discover -s tests
 ```
 
