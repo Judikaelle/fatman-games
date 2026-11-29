@@ -1,6 +1,6 @@
 # FatMan Games
 
-Bibliothèque de jeux Windows pour Linux (Bazzite, CachyOS, Fedora, Arch…). Tu lui donnes l'installateur d'un jeu (`setup.exe`) : elle l'installe sous Proton **en une seule étape, sans fenêtre Windows**, puis affiche tes jeux **sous forme de cartes avec jaquette**, avec un bouton « Jouer », une entrée dans le menu de ton bureau, le temps de jeu, les réglages par jeu, la sauvegarde des saves et l'ajout à Steam.
+Bibliothèque de jeux Windows pour Linux (Bazzite, CachyOS, Fedora, Arch…). Tu lui donnes l'installateur d'un jeu (`setup.exe`) : elle l'installe sous Proton **en une seule étape, sans fenêtre Windows**, puis affiche tes jeux **sous forme de cartes avec jaquette**, avec un bouton « Jouer », une entrée dans le menu de ton bureau, le temps de jeu et ses statistiques, les réglages par jeu, la sauvegarde des saves (aussi automatique) et l'ajout à Steam.
 
 GTK4 / libadwaita, Python, `umu-run`. Aucune dépendance à compiler.
 
@@ -48,6 +48,17 @@ Facultatif : `mangohud` et `gamescope` pour les réglages correspondants, `notif
 
 Dans **Préférences > Bibliothèque**, tu peux choisir un dossier à surveiller (désactivé par défaut). Mets-y le dossier de téléchargement de qBittorrent ou de ton navigateur : quand un installateur y est téléchargé en entier (le fichier ne grossit plus et aucun `.!qB`, `.part` ni `.crdownload` n'est à côté), il apparaît dans la section **À installer** en haut de la bibliothèque, avec une notification. **Installer** ouvre la fenêtre d'installation, **Ignorer** le retire de la liste. FatMan ne télécharge rien lui-même, et il ne regarde le dossier (deux niveaux de profondeur, toutes les 30 secondes) que quand il est ouvert.
 
+### File d'installation et espace disque
+
+- **File d'installation** : un seul installateur tourne à la fois. Si tu en ajoutes un autre pendant une installation, il attend dans la file et la carte affiche son rang (« 2ᵉ dans la file »). Le menu « ⋮ » de la carte propose **Installer maintenant** (passer en tête de la file) et **Retirer de la file**. La file est gardée sur le disque : si tu fermes l'appli, elle reprend au lancement suivant. Si l'installateur d'un jeu en attente a disparu entre-temps, le jeu passe en **Échec** (« Installateur introuvable »).
+- **Espace disque** : la fenêtre d'installation affiche l'espace libre sur le disque des jeux et prévient (sans jamais bloquer) quand il risque d'être juste : moins de 2,5 fois la taille de l'installateur. Le bas de la bibliothèque indique l'espace pris par les jeux et l'espace libre. La taille d'un jeu est mesurée à l'ouverture de sa page et notée dans ses informations (« … sur le disque »).
+
+### Statistiques
+
+**Statistiques** (menu ☰ en haut à droite) ouvre une page avec le temps joué **cette semaine** (depuis lundi), **ce mois-ci** et **au total**, les **5 jeux les plus joués des 30 derniers jours** avec leur jaquette, et un histogramme des **12 derniers mois**. La page d'un jeu a aussi une section **Activité** : sa semaine et ses 12 derniers mois.
+
+Chaque partie est notée dans `sessions.jsonl`, dans le dossier du jeu, quelle que soit la façon de lancer le jeu. **L'historique commence avec cette version** : les parties d'avant n'y sont pas, donc les périodes (semaine, mois, histogramme, plus joués) partent de zéro. Le temps de jeu total d'avant est conservé, c'est lui qui est affiché partout comme total.
+
 ### Les cartes
 
 - **Page du jeu** : un clic sur la jaquette (ou Entrée / Espace sur une carte sélectionnée au clavier) ouvre la page du jeu. Un double-clic ne lance plus le jeu : utilise **Jouer**. Retour à la bibliothèque avec la flèche en haut à gauche, la touche Échap, ou le bouton précédent de la souris.
@@ -55,18 +66,20 @@ Dans **Préférences > Bibliothèque**, tu peux choisir un dossier à surveiller
 - **Temps de jeu** et date de dernière partie, comptés quelle que soit la façon de lancer le jeu (appli, menu ou Steam).
 - **Badges** : *Installation*, avec une barre de progression ; *À configurer*, quand le `.exe` reste à choisir ; *Échec*, quand l'installation automatique n'a rien installé ; *En attente de Steam*, quand le jeu sera ajouté à la fermeture de Steam ; *En cours*, avec un bouton Arrêter.
 - **Recherche** par nom, avec le champ en haut de la fenêtre.
+- **Tri et filtres** : le bouton à côté du compteur « Bibliothèque » trie les jeux par dernière partie, nom, temps de jeu ou date d'installation, et peut n'afficher que les jeux jamais lancés ou ceux à configurer ou en échec. Ton choix est retenu.
 
 ### Page du jeu
 
-La page du jeu regroupe toutes les actions, dans l'ordre : le bandeau (Jouer ou Arrêter), les informations, la section **Steam**, les **Saves**, puis les réglages, la jaquette et les actions avancées.
+La page du jeu regroupe toutes les actions, dans l'ordre : le bandeau (Jouer ou Arrêter), les informations, l'**Activité**, la section **Steam**, les **Saves**, puis les réglages, la jaquette et les actions avancées.
 
 | Action | Effet |
 |---|---|
 | Réglages du jeu… | MangoHud, Gamescope, version de Proton, manette Xbox, options de lancement, variables d'environnement |
 | Ajouter / Retirer / Mettre à jour (section Steam) | Raccourci « jeu non-Steam » avec la jaquette, pour Big Picture et la manette. Mettre à jour renvoie le nom, les images et le lancement vers le raccourci existant |
 | Annuler l'ajout / Annuler la mise à jour | Abandonne l'ajout (ou la mise à jour, pour un jeu déjà dans Steam) en attente ; Steam n'est pas touché et le raccourci existant reste |
+| Activité | Temps joué cette semaine et histogramme des 12 derniers mois (une fois qu'une partie a été notée) |
 | Sauvegarder maintenant | Archive le profil Windows du jeu (voir plus bas) |
-| Restaurer (sur chaque sauvegarde) / Toutes les sauvegardes… | Remet en place une sauvegarde ; les 5 plus récentes sont listées dans *Saves* |
+| Restaurer (sur chaque sauvegarde) / Toutes les sauvegardes… | Remet en place une sauvegarde, manuelle ou automatique ; les 5 plus récentes sont listées dans *Saves* |
 | Changer la jaquette… | Résultat de la recherche Steam, image de ton disque, ou retour à l'automatique (voir « Les cartes ») |
 | Ouvrir le dossier | Ouvre `C:\Games` du jeu |
 | Journal d'installation / du dernier lancement | Pour comprendre un problème |
@@ -109,17 +122,26 @@ La plupart des jeux rangent leurs sauvegardes dans le profil Windows du jeu (`Do
 
 Une sauvegarde est faite automatiquement avant chaque désinstallation, sauf si tu décoches l'option. Après une réinstallation sous le même nom, *Restaurer* dans la section *Saves* de la page du jeu les remet en place.
 
+**Sauvegardes automatiques** : après chaque partie d'au moins **2 minutes**, l'appli archive le profil du jeu, quelle que soit la façon de lancer le jeu. Ces archives portent le suffixe `-auto` :
+
+```
+<dossier des jeux>/_sauvegardes/<id>-AAAAMMJJ-HHMMSS-auto.tar.gz
+```
+
+Les **5** plus récentes de chaque jeu sont gardées, les plus anciennes sont supprimées. Les sauvegardes manuelles et celles d'avant désinstallation ne sont jamais supprimées. Dans *Saves*, chaque sauvegarde est marquée « automatique » ou « manuelle ». **Préférences > Saves** permet de couper la sauvegarde automatique et de régler le nombre de sauvegardes gardées (de 1 à 50). En cas d'erreur, elle est notée dans `last-run.log` et le temps de jeu est compté quand même.
+
 ## Où sont les choses
 
 ```
 /mnt/GAMES/FatMan/             (ou ~/Games/FatMan s'il n'y a pas de /mnt/GAMES)
-├── _sauvegardes/              ← archives des saves
+├── _sauvegardes/              ← archives des saves (manuelles et automatiques)
 └── hades-ii/                  ← un dossier par jeu
     ├── game.json              ← nom, .exe, réglages, temps de jeu
     ├── cover.jpg              ← jaquette
     ├── icon.png               ← icône extraite du .exe
     ├── install.log
     ├── last-run.log
+    ├── sessions.jsonl         ← une ligne par partie (statistiques)
     └── pfx/                   ← environnement Windows (préfixe Proton) propre à ce jeu
         └── drive_c/Games/Hades II/
 ```
@@ -130,17 +152,15 @@ Une sauvegarde est faite automatiquement avant chaque désinstallation, sauf si 
 
 ## Configuration
 
-Les réglages généraux se changent dans **Préférences** (menu ☰ en haut à droite, ou `Ctrl+,`) : dossier des jeux, Proton par défaut et options d'installation. Ils sont enregistrés à chaque changement.
-
-Le bouton de tri à côté du compteur (« Bibliothèque ») permet de trier les jeux (dernière partie, nom, temps de jeu, date d'installation) et de n'afficher que les jeux jamais lancés ou ceux à configurer ou en échec. Ton choix est retenu.
+Les réglages généraux se changent dans **Préférences** (menu ☰ en haut à droite, ou `Ctrl+,`) : dossier des jeux, dossier de téléchargements surveillé, Proton par défaut, options d'installation et sauvegardes automatiques. Ils sont enregistrés à chaque changement.
 
 ### Raccourcis clavier
 
 | Touche | Action |
 |---|---|
-| `Ctrl+F`, ou taper directement | Rechercher |
+| `Ctrl+F`, ou taper directement | Rechercher (revient d'abord à la bibliothèque) |
 | `Échap` | Vider la recherche, ou revenir à la bibliothèque |
-| `Entrée` sur une carte | Jouer |
+| `Entrée` sur une carte | Jouer (ouvre la page du jeu s'il n'est pas prêt ou déjà lancé) |
 | `Espace` sur une carte | Ouvrir la page du jeu |
 | `Ctrl+O` | Installer un jeu |
 | `Ctrl+,` | Préférences |
@@ -161,7 +181,12 @@ Le fichier `~/.config/fatman-games/config.json` reste possible à la main. Il es
   "mute_installer": true,
   "block_installer_web": true,
   "skip_installer_extras": true,
-  "hide_installer_windows": true
+  "hide_installer_windows": true,
+  "auto_backup": true,
+  "auto_backup_keep": 5,
+  "sort": "recent",
+  "filter": "all",
+  "watch_dir": ""
 }
 ```
 
@@ -171,6 +196,9 @@ Le fichier `~/.config/fatman-games/config.json` reste possible à la main. Il es
 - `block_installer_web` : empêche l'installateur d'ouvrir une page web à la fin (site du repack), en désactivant `winebrowser` pendant l'installation, et retire les lignes que le repack ajoute au fichier `hosts` du préfixe (activé par défaut). Ce `hosts` ne concerne que Wine, jamais Linux.
 - `hide_installer_windows` : en installation automatique, l'installateur tourne dans un Gamescope sans affichage (`--backend headless`) : sa fenêtre de progression et les consoles Windows qu'il ouvre même en mode silencieux restent invisibles (activé par défaut, ignoré si Gamescope est absent). « Réessayer avec la fenêtre » n'est jamais caché. Une installation cachée qui n'écrit plus rien pendant 10 minutes est arrêtée (installateur figé sur une erreur invisible) et propose ce bouton.
 - `skip_installer_extras` : empêche les programmes que les repacks lancent en fin d'installation de démarrer : la vérification QuickSFV, dont la fenêtre bloque la fin de l'installation, et l'installateur web de DirectX, inutile avec Proton (activé par défaut).
+- `auto_backup`, `auto_backup_keep` : sauvegarde automatique des saves après une partie d'au moins 2 minutes, et nombre de sauvegardes automatiques gardées par jeu (voir « Sauvegarde des saves »).
+- `sort`, `filter` : tri (`recent`, `name`, `playtime`, `installed`) et filtre (`all`, `never`, `todo`) de la bibliothèque, retenus automatiquement.
+- `watch_dir` : dossier de téléchargements surveillé (vide : désactivé).
 - `proton` : chemin d'un Proton par défaut. S'il est vide, l'appli choisit Proton-CachyOS s'il est présent, sinon le GE-Proton le plus récent, sinon n'importe quel Proton trouvé dans `~/.local/share/Steam/compatibilitytools.d` ou `/usr/share/steam/compatibilitytools.d`.
 
 ## Compatibilité des DLL (jeux Xbox PC, mods)
@@ -222,13 +250,18 @@ fatman_games/
   steam.py              raccourcis « jeux non-Steam » (VDF binaire)
   steamsync.py          ajout à Steam : images, raccourci, file d'attente tant que Steam est ouvert
   timefmt.py            durées et dates affichées sur les cartes
-  saves.py              sauvegarde / restauration des saves
+  saves.py              sauvegarde / restauration des saves, sauvegardes automatiques
+  stats.py              sessions de jeu (sessions.jsonl) et sommes par période
+  disk.py               taille des jeux, espace libre, avertissement avant installation
+  installqueue.py       file d'installation (un installateur à la fois, sur disque)
+  watch.py              dossier de téléchargements surveillé
   repack.py             suppression de l'installateur téléchargé (avec garde-fous)
   desktop.py            entrées de menu, icônes, notifications
   audio.py              sourdine de la musique des installateurs (PipeWire)
   ui.py                 fenêtre GTK4 / libadwaita (grille de cartes)
   pages/detail.py       page du jeu (actions, Steam, saves, réglages)
   pages/preferences.py  fenêtre Préférences
+  pages/stats.py        page Statistiques (histogramme dessiné avec Cairo)
   pages/cover_picker.py choix de la jaquette
 tests/test_core.py      python3 -m unittest discover -s tests
 ```
