@@ -41,13 +41,13 @@ CSS = b"""
 .game-grid > flowboxchild:hover,
 .game-grid > flowboxchild:active,
 .game-grid > flowboxchild:focus,
-.game-grid > flowboxchild:focus-visible,
 .game-grid > flowboxchild:selected {
   background: none;
   box-shadow: none;
   outline: none;
   padding: 0;
 }
+.game-grid > flowboxchild:focus-visible .game-card { outline: 2px solid @accent_color; outline-offset: 3px; }
 .game-card {
   background: alpha(@card_bg_color, 0.85);
   border-radius: 16px;
@@ -239,10 +239,12 @@ class Window(Adw.ApplicationWindow):
             self.empty.set_title("Disque des jeux introuvable")
             self.empty.set_description(f"{root.parent} n'est pas monté.")
             self.stack.set_visible_child_name("empty")
+            if self.detail_slug:
+                self.nav.pop_to_tag("library")
             return
         games = library.all_games(root)
         for g in games:
-            child = Gtk.FlowBoxChild(child=self._card(g), focusable=False)
+            child = Gtk.FlowBoxChild(child=self._card(g))
             child.game_name = g.name
             child.game_slug = g.slug
             self.grid.append(child)

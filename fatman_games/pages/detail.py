@@ -16,6 +16,20 @@ HERO_H = 260
 MAX_SAVES = 5
 
 
+def _mtime(p: Path) -> float:
+    try:
+        return p.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def _signature(win, g: library.Game) -> tuple:
+    """Tout ce que la page affiche : si rien ne change, inutile de la reconstruire."""
+    return (g.name, g.status, g.slug in win.running, int(g.playtime // 60), g.last_played, g.installed_at,
+            g.steam_shortcut, g.steam_pending, g.proton, tuple(p.name for p in saves.backups(g.slug)[:MAX_SAVES]),
+            _mtime(g.hero), _mtime(g.cover), _mtime(g.logo))
+
+
 def _target(g: library.Game) -> GLib.Variant:
     return GLib.Variant("s", g.slug)
 
@@ -33,9 +47,15 @@ def _row(g: library.Game, title: str, action: str, subtitle: str = "", icon: str
     return row
 
 
-def _header(win, g: library.Game) -> Gtk.Widget:
+def _header(win, page, g: library.Game) -> Gtk.Widget:
     from ..ui import _hero_texture   # import tardif : ui.py importe ce module
-    tex = _hero_texture(g, win.get_scale_factor())
+    key = _mtime(g.hero), _mtime(g.cover)
+    cache = getattr(page, "hero_cache", None)
+    if cache and cache[0] == key:
+        tex = cache[1]
+    else:
+        tex = _hero_texture(g, win.get_scale_factor())
+        page.hero_cache = key, tex
     if tex:
         base = Gtk.Picture(paintable=tex, can_shrink=True, content_fit=Gtk.ContentFit.COVER,
                            height_request=HERO_H)
@@ -75,7 +95,8 @@ def _facts(g: library.Game) -> Gtk.Widget:
         facts.append(f"{timefmt.duration(g.playtime)} de jeu")
     if g.last_played:
         facts.append(f"Dernière partie {timefmt.since(g.last_played)}")
-    facts.append(f"Installé le {_date(g.installed_at)}")
+    if g.installed_at:
+        facts.append(f"Installé le {_date(g.installed_at)}")
     facts.append(f"Proton : {Path(g.proton).name}" if g.proton
                  else f"Proton : par défaut ({Path(config.find_proton()).name})")
     return Gtk.Label(label=" · ".join(facts), xalign=0, wrap=True, css_classes=["dim-label"])
@@ -145,14 +166,15 @@ def _saves_group(win, g: library.Game) -> Adw.PreferencesGroup:
         row.add_suffix(b)
         grp.add(row)
     grp.add(_row(g, "Sauvegarder maintenant", "backup", icon="document-save-symbolic"))
-    grp.add(_row(g, "Toutes les sauvegardes…", "restore"))
+    if found:
+        grp.add(_row(g, "Toutes les sauvegardes…", "restore"))
     return grp
 
 
-def _content(win, g: library.Game) -> Gtk.Widget:
+def _content(win, page, g: library.Game) -> Gtk.Widget:
     col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=18, margin_bottom=32,
                   margin_start=18, margin_end=18)
-    col.append(_header(win, g))
+    col.append(_header(win, page, g))
     col.append(_facts(g))
     col.append(_steam_group(g))
     col.append(_saves_group(win, g))
@@ -185,7 +207,8 @@ def build(win, g: library.Game) -> Adw.NavigationPage:
     view.set_content(scroll)
     page = Adw.NavigationPage(title=g.name, tag="detail", child=view)
     page.scroll = scroll
-    scroll.set_child(_content(win, g))
+    page.signature = _signature(win, g)
+    scroll.set_child(_content(win, page, g))
     # Bouton « précédent » de la souris.
     back = Gtk.GestureClick(button=8)
     back.connect("pressed", lambda *_: win.nav.pop())
@@ -195,5 +218,12 @@ def build(win, g: library.Game) -> Adw.NavigationPage:
 
 def update(win, page: Adw.NavigationPage, g: library.Game) -> None:
     """Remplace le contenu sans animation ; la position de défilement est conservée par le ScrolledWindow."""
+    sig = _signature(win, g)
+    if sig == page.signature:
+        return
+    page.signature = sig
     page.set_title(g.name)
-    page.scroll.set_child(_content(win, g))
+    adj = page.scroll.get_vadjustment()
+    pos = adj.get_value()
+    page.scroll.set_child(_content(win, page, g))
+    GLib.idle_add(lambda: adj.set_value(pos) and False)
