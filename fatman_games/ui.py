@@ -262,7 +262,7 @@ class Window(Adw.ApplicationWindow):
             act = Gio.SimpleAction.new_stateful(name, GLib.VariantType.new("s"), GLib.Variant("s", value))
             act.connect("activate", lambda a, p, cb=cb: cb(a, p.get_string()))
             self.add_action(act)
-        for name, cb in [("search", lambda: self.search.grab_focus()), ("install", self._pick_installer),
+        for name, cb in [("search", self._focus_search), ("install", self._pick_installer),
                          ("refresh", self.refresh)]:
             act = Gio.SimpleAction.new(name, None)
             act.connect("activate", lambda a, p, cb=cb: cb())
@@ -278,6 +278,10 @@ class Window(Adw.ApplicationWindow):
 
     def toast(self, text: str) -> None:
         self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(text), timeout=5))
+
+    def _focus_search(self) -> None:
+        self.nav.pop_to_tag("library")
+        self.search.grab_focus()
 
     def _sort_menu(self) -> Gio.Menu:
         menu = Gio.Menu()
@@ -313,6 +317,8 @@ class Window(Adw.ApplicationWindow):
 
     def _on_card_key(self, _ctl, keyval, _keycode, _state, child) -> bool:
         """Entrée : jouer (si le jeu est prêt et arrêté), sinon sa page. Espace : sa page."""
+        if self.get_focus() is not child:  # Entrée/Espace sur un bouton de la carte : on ne touche à rien
+            return False
         slug = child.game_slug
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             if child.game.status == library.READY and slug not in self.running:
