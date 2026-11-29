@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import audio, config, library
+from . import audio, config, library, stats
 from .detect import dll_overrides, installer_kind
 from .library import Game
 
@@ -250,8 +250,10 @@ def play(game: Game) -> int:
     finally:
         game.pid_file.unlink(missing_ok=True)
         fresh = library.get(game.slug, game.dir.parent) or game  # relu : l'interface a pu l'enregistrer
-        fresh.playtime += time.time() - started
+        ended = time.time()
+        fresh.playtime += ended - started
         fresh.save()
+        stats.record(game.dir, started, ended)
     return rc
 
 

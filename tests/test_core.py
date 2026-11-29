@@ -2,12 +2,13 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fatman_games import config, library, proton, repack, saves  # noqa: E402
+from fatman_games import config, library, proton, repack, saves, stats  # noqa: E402
 from fatman_games.detect import (Candidate, dll_overrides, clean_name, find_executables, guess_name,  # noqa: E402
                                  installer_kind, obvious_exe, slugify)
 
@@ -858,6 +859,73 @@ class ConfigTests(unittest.TestCase):
                 loaded = config.load()
                 self.assertIs(loaded["auto_steam"], False)
                 self.assertEqual(loaded["mute_installer"], config.DEFAULTS["mute_installer"])
+
+
+class StatsTests(unittest.TestCase):
+    @staticmethod
+    def ts(y, m, d, h=0, mi=0, s=0):
+        return time.mktime((y, m, d, h, mi, s, 0, 0, -1))
+
+    def test_record_and_load(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            stats.record(d, 100.0, 200.0)
+            stats.record(d, 300.0, 450.5)
+            self.assertEqual(stats.load(d), [(100.0, 200.0), (300.0, 450.5)])
+
+    def test_sessions_skip_bad_lines(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            self.assertEqual(stats.load(d), [])
+            (d / stats.SESSIONS).write_text(
+                '{"start": 1, "end": 2}\n{"start": 5\n{"start": 10, "end": 3}\n{"start": 20, "end": 30}\n')
+            self.assertEqual(stats.load(d), [(1, 2), (20, 30)])
+
+    def test_overlap_splits_at_midnight_between_months(self):
+        sess = [(self.ts(2026, 10, 31, 23), self.ts(2026, 11, 1, 1))]
+        nov = self.ts(2026, 11, 1)
+        self.assertEqual(stats.overlap(sess, self.ts(2026, 10, 1), nov), 3600)
+        self.assertEqual(stats.overlap(sess, nov, self.ts(2026, 12, 1)), 3600)
+
+    def test_week_and_month_start(self):
+        now = self.ts(2026, 11, 18, 15)
+        self.assertEqual(stats.week_start(now), self.ts(2026, 11, 16))
+        self.assertEqual(stats.month_start(now), self.ts(2026, 11, 1))
+
+    def test_months_labels(self):
+        ms = stats.months(self.ts(2026, 3, 15))
+        self.assertEqual(len(ms), 12)
+        self.assertEqual(ms[0][0], "avr.")
+        self.assertEqual(ms[0][1], self.ts(2025, 4, 1))
+        self.assertEqual(ms[-1][0], "mars")
+        self.assertEqual(ms[-1][2], self.ts(2026, 4, 1))
+        for a, b in zip(ms, ms[1:]):
+            self.assertEqual(a[2], b[1])
+
+    def test_summary_top5_and_total(self):
+        now = self.ts(2026, 11, 18, 15)
+        day = 86400
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            games = []
+            for i in range(7):
+                g = library.create(f"Jeu {i}", "x.exe", root)
+                g.playtime = 1000 * (i + 1)
+                g.save()
+                games.append(g)
+            for i in range(6):  # i+1 heures sur les 30 derniers jours
+                stats.record(games[i].dir, now - 2 * day, now - 2 * day + 3600 * (i + 1))
+            stats.record(games[6].dir, now - 40 * day, now - 40 * day + 3600)
+            s = stats.summary(games, now)
+            self.assertEqual(s["total"], sum(g.playtime for g in games))
+            self.assertEqual(len(s["top"]), 5)
+            self.assertEqual([g.slug for g, _ in s["top"]], [games[i].slug for i in (5, 4, 3, 2, 1)])
+            self.assertEqual([x for _, x in s["top"]], [3600 * n for n in (6, 5, 4, 3, 2)])
+            self.assertEqual(s["week"], 3600 * 21)
+            self.assertEqual(len(s["months"]), 12)
+            gs = stats.game_summary(games[0], now)
+            self.assertEqual(gs["week"], 3600)
+            self.assertEqual(gs["months"][-1][1], 3600)
 
 
 if __name__ == "__main__":
