@@ -10,7 +10,7 @@ from pathlib import Path
 
 from gi.repository import Adw, GLib, Gtk
 
-from .. import config, library, saves, stats, timefmt
+from .. import config, installqueue, library, saves, stats, timefmt
 from ..detect import human_size
 
 HERO_H = 260
@@ -27,7 +27,8 @@ def _mtime(p: Path) -> float:
 def _signature(win, g: library.Game) -> tuple:
     """Tout ce que la page affiche : si rien ne change, inutile de la reconstruire."""
     return (g.name, g.status, g.slug in win.running, int(g.playtime // 60), g.last_played, g.installed_at,
-            g.steam_shortcut, g.steam_pending, g.proton, g.disk_size, tuple(p.name for p in saves.backups(g.slug)[:MAX_SAVES]),
+            g.steam_shortcut, g.steam_pending, g.proton, g.fail_reason,
+            installqueue.position(g.dir.parent, g.slug) if g.status == library.QUEUED else 0, g.disk_size, tuple(p.name for p in saves.backups(g.slug)[:MAX_SAVES]),
             _mtime(g.hero), _mtime(g.cover), _mtime(g.logo), _mtime(g.dir / stats.SESSIONS))
 
 
@@ -92,6 +93,9 @@ def _header(win, page, g: library.Game) -> Gtk.Widget:
 def _facts(g: library.Game) -> Gtk.Widget:
     from ..ui import _date
     facts = []
+    if g.status == library.QUEUED:
+        facts.append(installqueue.position_label(installqueue.position(g.dir.parent, g.slug)).replace(
+            "dans la file", "dans la file d'installation"))
     if g.playtime >= 60:
         facts.append(f"{timefmt.duration(g.playtime)} de jeu")
     if g.last_played:

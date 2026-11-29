@@ -17,6 +17,7 @@ from .detect import slugify
 META = "game.json"
 
 INSTALLING = "installing"
+QUEUED = "queued"         # en attente derrière l'installateur en cours
 NEEDS_EXE = "needs_exe"
 READY = "ready"
 FAILED = "failed"         # installation automatique sans résultat
@@ -42,6 +43,8 @@ class Game:
     xinput_pad: bool = True     # manette PlayStation présentée au jeu comme une manette Xbox (XInput)
     installer: str = ""
     install_mode: str = ""      # « auto » (sans fenêtre) ou « window »
+    queued_at: float = 0.0      # entrée dans la file d'installation (le plus petit passe en premier)
+    fail_reason: str = ""       # cause d'un échec connue, affichée sur la carte
     delete_installer: bool = False  # supprimer le setup.exe téléchargé une fois le jeu prêt
     installed_at: float = field(default_factory=time.time)
     last_played: float = 0.0

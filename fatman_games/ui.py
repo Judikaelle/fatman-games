@@ -12,7 +12,7 @@ gi.require_version("Adw", "1")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
-from . import APP_ID, APP_NAME, audio, config, covers, desktop, disk, library, proton, repack, saves, steam, steamsync, timefmt  # noqa: E402
+from . import APP_ID, APP_NAME, audio, config, covers, desktop, disk, installqueue, library, proton, repack, saves, steam, steamsync, timefmt  # noqa: E402
 from .pages import cover_picker, detail, preferences, stats as stats_page  # noqa: E402
 from .detect import find_executables, guess_name, human_size, installer_kind, obvious_exe  # noqa: E402
 
@@ -243,7 +243,8 @@ class Window(Adw.ApplicationWindow):
             ("stop", self._stop), ("uninstall", self._uninstall),
             ("delete-repack", self._delete_repack), ("settings", self._settings),
             ("steam", self._steam_toggle), ("steam-update", self._steam_update),
-            ("steam-cancel", self._steam_cancel), ("retry-install", self._retry_install), ("backup", self._backup), ("restore", self._restore),
+            ("steam-cancel", self._steam_cancel), ("retry-install", self._retry_install),
+            ("queue-first", self._queue_first), ("queue-remove", self._queue_remove), ("backup", self._backup), ("restore", self._restore),
             ("details", self.show_detail), ("cover-picker", self._cover_picker),
         ]:
             act = Gio.SimpleAction.new(name, GLib.VariantType.new("s"))
@@ -274,6 +275,7 @@ class Window(Adw.ApplicationWindow):
         GLib.timeout_add_seconds(3, self._poll_running)
         GLib.timeout_add_seconds(2, self._poll_progress)
         self.refresh()
+        self._start_next()  # file d'installation d'une session précédente
         self._steam_sync(prompt=True)  # file d'attente d'une session précédente, Steam peut être ouvert
 
     # ---------------------------------------------------------------- liste
@@ -571,6 +573,8 @@ class Window(Adw.ApplicationWindow):
             [("Ouvrir le dossier", "open-dir")],
             [("Désinstaller…", "uninstall")],
         ]
+        if g.status == library.QUEUED:
+            sections = [[("Installer maintenant", "queue-first"), ("Retirer de la file", "queue-remove")]]
         for entries in sections:
             sec = Gio.Menu()
             for label, action in entries:
@@ -624,9 +628,12 @@ class Window(Adw.ApplicationWindow):
             self.progress[g.slug] = (bar, sub, old[2] if old else 0, old[3] if old else time.time())
             if old and old[2]:
                 sub.set_label(f"{human_size(old[2])} écrits")
+        elif g.status == library.QUEUED:
+            badge("En attente")
+            sub.set_label(installqueue.position_label(installqueue.position(g.dir.parent, g.slug)))
         elif g.status == library.FAILED:
             badge("Échec", "error")
-            sub.set_label("Installation automatique échouée")
+            sub.set_label(g.fail_reason or "Installation automatique échouée")
             sub.set_tooltip_text("Voir « Journal d'installation » dans la page du jeu")
             button("Réessayer avec la fenêtre", "retry-install", icon="view-refresh-symbolic")
         elif g.status in (library.INSTALLING, library.NEEDS_EXE):
@@ -662,8 +669,7 @@ class Window(Adw.ApplicationWindow):
         if not exes:
             self.toast("Dépose un fichier .exe (le setup.exe du jeu).")
             return False
-        for exe in exes:
-            self.start_install(exe)
+        self.start_installs(exes)
         return True
 
     def _pick_installer(self, *_):
@@ -686,9 +692,19 @@ class Window(Adw.ApplicationWindow):
                 self.start_install(Path(file.get_path()))
         dlg.open(self, None, done)
 
-    def start_install(self, installer: Path) -> None:
+    def start_installs(self, paths: list[Path]) -> None:
+        """Ouvre les fenêtres « Installer un jeu » l'une après l'autre (la suivante après la réponse)."""
+        if not paths:
+            return
+        first, rest = paths[0], paths[1:]
+        self.start_install(first, then=lambda: self.start_installs(rest))
+
+    def start_install(self, installer: Path, then=None) -> None:
+        """`then` est appelé après la réponse de la fenêtre, même sur « Annuler »."""
         if not installer.is_file():
             self.toast(f"Fichier introuvable : {installer}")
+            if then:
+                then()
             return
         cfg = config.load()
         kind = installer_kind(installer)
@@ -739,28 +755,83 @@ class Window(Adw.ApplicationWindow):
         dlg.set_close_response("cancel")
 
         def on_response(_d, resp):
-            name = entry.get_text().strip()
-            if resp != "install" or not name:
-                return
-            cfg = config.load()
-            if kind:
-                cfg["auto_install"] = auto.get_active()
-            cfg["delete_installer"] = delete.get_active()
-            cfg["auto_steam"] = add_steam.get_active()
             try:
-                config.save(cfg)
-            except OSError:
-                pass
-            try:
-                g = library.create(name, str(installer))
-            except OSError as e:
-                self.toast(f"Impossible de créer le dossier du jeu : {e}")
-                return
-            g.delete_installer = delete.get_active()
-            g.auto_steam = add_steam.get_active()
-            self._run_installer(g, installer, auto.get_active())
+                self._install_answer(resp, entry, kind, auto, delete, add_steam, installer)
+            finally:
+                if then:
+                    then()
         dlg.connect("response", on_response)
         dlg.present(self)
+
+    def _install_answer(self, resp, entry, kind, auto, delete, add_steam, installer: Path) -> None:
+        """Réponse de la fenêtre « Installer un jeu » : crée le jeu, puis l'installe ou le met en file."""
+        name = entry.get_text().strip()
+        if resp != "install" or not name:
+            return
+        cfg = config.load()
+        if kind:
+            cfg["auto_install"] = auto.get_active()
+        cfg["delete_installer"] = delete.get_active()
+        cfg["auto_steam"] = add_steam.get_active()
+        try:
+            config.save(cfg)
+        except OSError:
+            pass
+        try:
+            g = library.create(name, str(installer))
+        except OSError as e:
+            self.toast(f"Impossible de créer le dossier du jeu : {e}")
+            return
+        g.delete_installer = delete.get_active()
+        g.auto_steam = add_steam.get_active()
+        g.save()
+        self._run_or_queue(g, installer, auto.get_active())
+
+    def _run_or_queue(self, g: library.Game, installer: Path, silent: bool) -> None:
+        """Un seul installateur à la fois : si un autre tourne ou attend, le jeu va dans la file."""
+        root = g.dir.parent
+        if self.installing or installqueue.waiting(root):
+            silent = silent and bool(installer_kind(installer))
+            installqueue.enqueue(g, silent)
+            self.refresh()
+            pos = installqueue.position(root, g.slug)
+            self.toast(f"{g.name} : {installqueue.ordinal(pos)} dans la file d'installation")
+            # La file peut être non vide sans rien qui tourne (reprise interrompue) : on la relance.
+            self._start_next()
+        else:
+            self._run_installer(g, installer, silent)
+
+    def _start_next(self) -> None:
+        """Lance le prochain installateur de la file, s'il n'y en a plus un qui tourne."""
+        if self.installing:
+            return
+        root = config.games_dir()
+        skipped: list[library.Game] = []
+        g = installqueue.take_next(root, skipped)
+        if g is None and not skipped:
+            return
+        for x in skipped:
+            self.toast(f"{x.name} : {installqueue.NOT_FOUND.lower()}, retiré de la file.")
+        if g is None:
+            self.refresh()
+            return
+        self._run_installer(g, Path(g.installer), g.install_mode == "auto")
+        if g.slug not in self.installing:   # le lancement a échoué : on passe au suivant
+            self._start_next()
+
+    def _queue_first(self, slug: str) -> None:
+        g = library.get(slug)
+        if g and g.status == library.QUEUED:
+            installqueue.promote(g, g.dir.parent)
+            self.refresh()
+            self._start_next()
+
+    def _queue_remove(self, slug: str) -> None:
+        g = library.get(slug)
+        if g and g.status == library.QUEUED:
+            shutil.rmtree(g.dir, ignore_errors=True)
+            self.toast(f"{g.name} : retiré de la file d'installation.")
+            self.refresh()
 
     def _space_widgets(self, box: Gtk.Box, installer: Path) -> None:
         """Ajoute à `box` l'espace libre du disque des jeux, et un avertissement s'il risque d'être juste."""
@@ -790,6 +861,7 @@ class Window(Adw.ApplicationWindow):
         silent = silent and bool(installer_kind(installer))
         g.install_mode = "auto" if silent else "window"
         g.status = library.INSTALLING
+        g.fail_reason = ""
         try:
             g.save()
             proc = proton.start_installer(g, installer, silent)
@@ -827,11 +899,21 @@ class Window(Adw.ApplicationWindow):
         if not installer or not installer.is_file():
             self.toast("L'installateur n'est plus là : retélécharge-le, ou choisis le .exe à la main.")
             return
+        if self.installing or installqueue.waiting(g.dir.parent):
+            self._run_or_queue(g, installer, silent=False)
+            return
         proton.kill_prefix(g)
         self._run_installer(g, installer, silent=False)
 
     def _installer_done(self, slug, rc, cands):
         self.installing.pop(slug, None)
+        try:
+            self._finish_install(slug, rc, cands)
+        finally:
+            self._start_next()   # sur tous les chemins de sortie, le suivant de la file démarre
+        return False
+
+    def _finish_install(self, slug, rc, cands):
         self.progress.pop(slug, None)
         self.stall.pop(slug, None)
         g = library.get(slug)
@@ -1479,6 +1561,9 @@ class Window(Adw.ApplicationWindow):
         g = library.get(slug)
         if not g:
             return
+        if g.status == library.QUEUED:
+            self._queue_remove(slug)
+            return
         if slug in self.installing:
             self.toast("Attends la fin de l'installation avant de désinstaller.")
             return
@@ -1573,9 +1658,7 @@ class App(Adw.Application):
 
     def do_open(self, files, n_files, hint):
         win = self._window()
-        for f in files:
-            if f.get_path():
-                win.start_install(Path(f.get_path()))
+        win.start_installs([Path(f.get_path()) for f in files if f.get_path()])
 
 
 def run(argv) -> int:

@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fatman_games import config, disk, library, proton, repack, saves, stats  # noqa: E402
+from fatman_games import config, disk, installqueue, library, proton, repack, saves, stats  # noqa: E402
 from fatman_games.detect import (Candidate, dll_overrides, clean_name, find_executables, guess_name,  # noqa: E402
                                  installer_kind, obvious_exe, slugify)
 
@@ -1125,6 +1125,59 @@ class DiskTests(unittest.TestCase):
 
     def test_free_space_missing_dir(self):
         self.assertGreater(disk.free_space(self.tmp / "n" / "existe" / "pas"), 0)
+
+
+class QueueTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.root = self.tmp / "games"
+        self.root.mkdir()
+
+    def _queued(self, name, installer="/x/setup.exe", at=None):
+        g = library.create(name, installer, self.root)
+        installqueue.enqueue(g, silent=True)
+        if at is not None:
+            library.update_fields(g, queued_at=at)
+        return g
+
+    def test_queue_order_and_position(self):
+        a = self._queued("A", at=100)
+        b = self._queued("B", at=200)
+        c = self._queued("C", at=300)
+        self.assertEqual([g.slug for g in installqueue.waiting(self.root)], [a.slug, b.slug, c.slug])
+        self.assertEqual([installqueue.position(self.root, g.slug) for g in (a, b, c)], [1, 2, 3])
+        installqueue.promote(library.get(c.slug, self.root), self.root)
+        self.assertEqual(installqueue.position(self.root, c.slug), 1)
+        self.assertEqual(installqueue.position(self.root, a.slug), 2)
+        self.assertEqual(installqueue.position(self.root, "inconnu"), 0)
+
+    def test_take_next_skips_missing_installer(self):
+        a = self._queued("A", installer=str(self.tmp / "absent.exe"), at=100)
+        real = self.tmp / "setup.exe"
+        real.write_bytes(b"MZ")
+        b = self._queued("B", installer=str(real), at=200)
+        got = installqueue.take_next(self.root)
+        self.assertEqual(got.slug, b.slug)
+        again = library.get(a.slug, self.root)
+        self.assertEqual(again.status, library.FAILED)
+        self.assertEqual(again.fail_reason, "Installateur introuvable")
+        self.assertIn("=== Installateur introuvable", again.install_log.read_text())
+
+    def test_take_next_empty(self):
+        self.assertIsNone(installqueue.take_next(self.root))
+
+    def test_queue_survives_reload(self):
+        g = self._queued("A", at=123.0)
+        again = library.get(g.slug, self.root)
+        self.assertEqual(again.status, "queued")
+        self.assertEqual(again.install_mode, "auto")
+        self.assertEqual(again.queued_at, 123.0)
+
+    def test_position_label(self):
+        self.assertEqual(installqueue.position_label(1), "1ᵉʳ dans la file")
+        self.assertEqual(installqueue.position_label(2), "2ᵉ dans la file")
 
 
 if __name__ == "__main__":
