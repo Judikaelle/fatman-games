@@ -83,9 +83,13 @@ def backups(slug: str) -> list[Path]:
     d = backup_dir()
     if not d.is_dir():
         return []
-    pat = _pattern(slug)
-    return sorted((p for p in d.iterdir() if pat.match(p.name)),
-                  key=lambda p: taken_at(slug, p), reverse=True)
+    found = []
+    for p in d.iterdir():
+        try:
+            found.append((taken_at(slug, p), p))
+        except ValueError:  # autre jeu, ou date impossible dans le nom
+            continue
+    return [p for _t, p in sorted(found, reverse=True)]
 
 
 def prune_auto(slug: str, keep: int) -> list[Path]:

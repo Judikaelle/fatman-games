@@ -928,9 +928,6 @@ class StatsTests(unittest.TestCase):
             self.assertEqual(gs["months"][-1][1], 3600)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class AutoSaveTests(unittest.TestCase):
     def setUp(self):
@@ -975,6 +972,14 @@ class AutoSaveTests(unittest.TestCase):
         gone = saves.prune_auto("jeu", 5)
         self.assertEqual(sorted(p.name for p in gone), sorted(names[:2]))
         self.assertEqual(sorted(p.name for p in d.iterdir()), sorted(names[2:]))
+
+    def test_backups_ignores_impossible_dates(self):
+        d = saves.backup_dir()
+        d.mkdir(parents=True)
+        (d / "jeu-20261399-000000.tar.gz").write_bytes(b"")
+        ok = d / "jeu-20261129-100000.tar.gz"
+        ok.write_bytes(b"")
+        self.assertEqual(saves.backups("jeu"), [ok])
 
     def _ready_game(self):
         g = library.create("Jeu", "/x/setup.exe", self.root)
@@ -1041,3 +1046,7 @@ class AutoSaveTests(unittest.TestCase):
         log = g.run_log.read_text()
         self.assertIn("Sauvegarde automatique impossible", log)
         self.assertIn("disque plein", log)
+
+
+if __name__ == "__main__":
+    unittest.main()

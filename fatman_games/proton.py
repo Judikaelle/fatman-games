@@ -250,19 +250,20 @@ def play(game: Game) -> int:
         rc = proc.wait()
     finally:
         game.pid_file.unlink(missing_ok=True)
-        fresh = library.get(game.slug, game.dir.parent) or game  # relu : l'interface a pu l'enregistrer
-        ended = time.time()
-        fresh.playtime += ended - started
-        fresh.save()
-        stats.record(game.dir, started, ended)
         try:
-            if ended - started >= saves.AUTO_MIN_SECONDS and config.load()["auto_backup"]:
-                arc = saves.backup(fresh, auto=True)
-                saves.prune_auto(fresh.slug, int(config.load()["auto_backup_keep"]))
-                if arc:
-                    log.write(f"=== Saves sauvegardées : {arc.name}\n".encode())
-        except (OSError, tarfile.TarError) as e:
-            log.write(f"=== Sauvegarde automatique impossible : {e}\n".encode())
+            fresh = library.get(game.slug, game.dir.parent) or game  # relu : l'interface a pu l'enregistrer
+            ended = time.time()
+            fresh.playtime += ended - started
+            fresh.save()
+            stats.record(game.dir, started, ended)
+            try:
+                if ended - started >= saves.AUTO_MIN_SECONDS and config.load()["auto_backup"]:
+                    arc = saves.backup(fresh, auto=True)
+                    saves.prune_auto(fresh.slug, int(config.load()["auto_backup_keep"]))
+                    if arc:
+                        log.write(f"=== Saves sauvegardées : {arc.name}\n".encode())
+            except (OSError, ValueError, tarfile.TarError) as e:
+                log.write(f"=== Sauvegarde automatique impossible : {e}\n".encode())
         finally:
             log.close()
     return rc
