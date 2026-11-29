@@ -81,18 +81,25 @@ def _top_rows(data: dict, scale: int) -> Adw.PreferencesGroup:
             row.add_prefix(pic)
         bar = Gtk.LevelBar(min_value=0, max_value=max(best, 1), value=sec, width_request=120,
                            valign=Gtk.Align.CENTER)
+        for name in ("low", "high", "full"):   # même couleur d'accent pour toutes les barres
+            bar.remove_offset_value(name)
         row.add_suffix(bar)
         row.add_suffix(Gtk.Label(label=_dur(sec), css_classes=["dim-label"], width_chars=7, xalign=1))
         grp.add(row)
     return grp
 
 
-def _fill(box: Gtk.Box, data: dict | None, scale: int) -> None:
-    """Remplace le spinner par le contenu (fil principal)."""
+def _fill(box: Gtk.Box, data, scale: int) -> None:
+    """Remplace le spinner par le contenu (fil principal) ; `data` peut être l'erreur du calcul."""
     while (c := box.get_first_child()):
         box.remove(c)
-    empty = not data or not (any(v for _, v in data["months"]) or data["top"] or data["week"]
-                             or data["month"])
+    if isinstance(data, Exception):
+        box.append(Adw.StatusPage(icon_name="dialog-warning-symbolic", title="Statistiques indisponibles",
+                                  description=GLib.markup_escape_text(str(data) or type(data).__name__),
+                                  vexpand=True))
+        return
+    empty = not (any(v for _, v in data["months"]) or data["top"] or data["week"]
+                 or data["month"] or data["total"] > 0)
     if empty:
         box.append(Adw.StatusPage(icon_name="view-statistics-symbolic", title="Pas encore de statistiques",
                                   description="Elles commencent avec ta prochaine partie.", vexpand=True))
@@ -125,8 +132,8 @@ def build(win) -> Adw.NavigationPage:
     def work():
         try:
             data = stats.summary(library.all_games(), time.time())
-        except Exception:
-            data = None
+        except Exception as e:
+            data = e
         GLib.idle_add(lambda: _fill(box, data, scale) or False)
 
     threading.Thread(target=work, daemon=True).start()
