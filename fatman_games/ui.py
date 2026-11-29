@@ -12,7 +12,7 @@ gi.require_version("Adw", "1")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
-from . import APP_ID, APP_NAME, audio, config, covers, desktop, library, proton, repack, saves, steam  # noqa: E402
+from . import APP_ID, APP_NAME, audio, config, covers, desktop, library, proton, repack, saves, steam, timefmt  # noqa: E402
 from .detect import find_executables, guess_name, human_size, installer_kind, obvious_exe  # noqa: E402
 
 MAX_CANDIDATES = 15
@@ -22,34 +22,6 @@ STALL_SECONDS = 600
 
 def _date(ts: float) -> str:
     return time.strftime("%d/%m/%Y", time.localtime(ts)) if ts else ""
-
-
-MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
-          "septembre", "octobre", "novembre", "décembre"]
-
-
-def _since(ts: float, now: float | None = None) -> str:
-    """« aujourd'hui », « hier », « il y a 3 jours », « le 4 novembre » (année si différente)."""
-    now = now or time.time()
-    day = time.localtime(ts)
-    today = time.localtime(now)
-    days = (time.mktime(today[:3] + (0, 0, 0, 0, 0, -1)) - time.mktime(day[:3] + (0, 0, 0, 0, 0, -1)))
-    days = round(days / 86400)
-    if days <= 0:
-        return "aujourd'hui"
-    if days == 1:
-        return "hier"
-    if days < 7:
-        return f"il y a {days} jours"
-    text = f"le {day.tm_mday} {MONTHS[day.tm_mon - 1]}"
-    return text if day.tm_year == today.tm_year else f"{text} {day.tm_year}"
-
-
-def _duration(sec: float) -> str:
-    m = int(sec // 60)
-    if m < 60:
-        return f"{m} min"
-    return f"{m // 60} h {m % 60:02d}"
 
 
 CSS = b"""
@@ -306,9 +278,9 @@ class Window(Adw.ApplicationWindow):
         info.append(Gtk.Label(label=g.name, xalign=0, wrap=True, css_classes=["hero-title"]))
         facts = []
         if g.last_played:
-            facts.append(f"Dernière partie {_since(g.last_played)}")
+            facts.append(f"Dernière partie {timefmt.since(g.last_played)}")
         if g.playtime >= 60:
-            facts.append(f"{_duration(g.playtime)} de jeu au total")
+            facts.append(f"{timefmt.duration(g.playtime)} de jeu au total")
         if facts:
             info.append(Gtk.Label(label=", ".join(facts) if len(facts) == 1
                                   else f"{facts[0]}, {facts[1][0].lower()}{facts[1][1:]}",
@@ -459,13 +431,13 @@ class Window(Adw.ApplicationWindow):
             button("Choisir le .exe", "change-exe", icon="document-open-symbolic")
         elif g.slug in self.running:
             badge("En cours", "live")
-            sub.set_label(f"{_duration(g.playtime)} de jeu" if g.playtime >= 60 else "En cours de jeu")
+            sub.set_label(f"{timefmt.duration(g.playtime)} de jeu" if g.playtime >= 60 else "En cours de jeu")
             button("Arrêter", "stop", "destructive-action", icon="media-playback-stop-symbolic")
         else:
-            sub.set_label(f"Joué {_since(g.last_played)}" if g.last_played else "Jamais lancé")
+            sub.set_label(f"Joué {timefmt.since(g.last_played)}" if g.last_played else "Jamais lancé")
             tip = [f"Installé le {_date(g.installed_at)}"]
             if g.playtime >= 60:
-                tip.insert(0, f"{_duration(g.playtime)} de jeu")
+                tip.insert(0, f"{timefmt.duration(g.playtime)} de jeu")
             sub.set_tooltip_text("\n".join(tip))
             # Bouton neutre : l'accent bleu est réservé au bandeau et aux actions à faire.
             button("Jouer", "play", css="card-play", icon="media-playback-start-symbolic")

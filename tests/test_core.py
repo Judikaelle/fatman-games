@@ -370,5 +370,30 @@ class PadTests(unittest.TestCase):
             self.assertTrue(library.get(g.slug, Path(t)).xinput_pad)
 
 
+class TimeFmtTests(unittest.TestCase):
+    def test_duration(self):
+        from fatman_games.timefmt import duration
+        self.assertEqual(duration(45 * 60), "45 min")
+        self.assertEqual(duration(3 * 3600 + 5 * 60), "3 h 05")
+        self.assertEqual(duration(9 * 3600 + 59 * 60), "9 h 59")
+        self.assertEqual(duration(12 * 3600 + 30 * 60), "12 h")
+        self.assertEqual(duration(30), "")
+
+    def test_card_line(self):
+        import time
+        from fatman_games.timefmt import card_line
+        now = time.mktime((2026, 11, 29, 12, 0, 0, 0, 0, -1))
+        yesterday = now - 86400
+        self.assertEqual(card_line(3 * 3600 + 5 * 60, yesterday, now), "3 h 05 · hier")
+        self.assertEqual(card_line(20, yesterday, now), "hier")
+        self.assertEqual(card_line(0, 0, now), "Jamais lancé")
+
+    def test_session_line(self):
+        from fatman_games.timefmt import session_line
+        self.assertEqual(session_line(1000, 12 * 3600, now=1000 + 25 * 60), "En jeu depuis 25 min · 12 h au total")
+        self.assertEqual(session_line(1000, 0, now=1010), "Lancé à l'instant")
+        self.assertEqual(session_line(1000, 0, now=1000 + 5 * 60), "En jeu depuis 5 min")
+
+
 if __name__ == "__main__":
     unittest.main()
