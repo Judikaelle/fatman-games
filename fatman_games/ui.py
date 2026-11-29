@@ -13,7 +13,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from . import APP_ID, APP_NAME, audio, config, covers, desktop, library, proton, repack, saves, steam, steamsync, timefmt  # noqa: E402
-from .pages import detail, preferences  # noqa: E402
+from .pages import cover_picker, detail, preferences  # noqa: E402
 from .detect import find_executables, guess_name, human_size, installer_kind, obvious_exe  # noqa: E402
 
 MAX_CANDIDATES = 15
@@ -290,7 +290,7 @@ class Window(Adw.ApplicationWindow):
             self.nav.pop_to_tag("library")
 
     def _cover_picker(self, slug: str) -> None:
-        pass  # remplacé par le sélecteur de jaquette (tâche suivante)
+        cover_picker.present(self, slug)
 
     def _on_search(self, *_):
         self.grid.invalidate_filter()
