@@ -48,6 +48,7 @@ class Game:
     steam_shortcut: int = 0     # id du raccourci « jeu non-Steam », 0 = pas dans Steam
     auto_steam: bool = False    # ajouter ce jeu à Steam automatiquement une fois installé
     steam_pending: bool = False  # en attente d'ajout à Steam (file d'attente)
+    disk_size: int = 0          # octets du dossier du jeu, préfixe compris (0 = pas encore mesuré)
     cover_checked: bool = False
     cover_custom: bool = False  # jaquette choisie par l'utilisateur : jamais écrasée
     hero_checked: bool = False  # grande illustration Steam (bandeau « Reprendre ») cherchée

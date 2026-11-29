@@ -12,7 +12,7 @@ gi.require_version("Adw", "1")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
-from . import APP_ID, APP_NAME, audio, config, covers, desktop, library, proton, repack, saves, steam, steamsync, timefmt  # noqa: E402
+from . import APP_ID, APP_NAME, audio, config, covers, desktop, disk, library, proton, repack, saves, steam, steamsync, timefmt  # noqa: E402
 from .pages import cover_picker, detail, preferences, stats as stats_page  # noqa: E402
 from .detect import find_executables, guess_name, human_size, installer_kind, obvious_exe  # noqa: E402
 
@@ -219,6 +219,8 @@ class Window(Adw.ApplicationWindow):
         lib.append(self.hero_slot)
         lib.append(self.section)
         lib.append(self.grid)
+        self.disk_label = Gtk.Label(xalign=0, margin_top=18, css_classes=["section-count"])
+        lib.append(self.disk_label)
         self.stack.add_named(Gtk.ScrolledWindow(child=Adw.Clamp(child=lib, maximum_size=1280,
                                                                 tightening_threshold=1280),
                                                 vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER), "list")
@@ -354,6 +356,7 @@ class Window(Adw.ApplicationWindow):
         # Largeur naturelle = autant de cartes que de jeux : la grille reste serrée.
         self.grid.set_max_children_per_line(max(2, min(12, len(games))))
         self._update_count()
+        self._update_disk_footer(games)
         self._show_hero(games)
         self.stack.set_visible_child_name("list" if games else "empty")
         self._fetch_covers([g for g in games if (not g.cover_checked and not g.cover.exists())
@@ -369,6 +372,26 @@ class Window(Adw.ApplicationWindow):
         self.detail_slug = slug
         self.detail_page = detail.build(self, g)
         self.nav.push(self.detail_page)
+        self._measure_disk(g)
+
+    def _update_disk_footer(self, games: list[library.Game]) -> None:
+        """Pied de bibliothèque : espace pris par les jeux et espace libre (lecture rapide)."""
+        self.disk_label.set_label(disk.footer(games, disk.free_space(config.games_dir())))
+
+    def _measure_disk(self, g: library.Game) -> None:
+        """Mesure le dossier du jeu dans un fil, puis remet à jour sa page et le pied de page."""
+        def work():
+            try:
+                disk.measure(g)
+            except OSError:
+                return
+            GLib.idle_add(done)
+
+        def done():
+            self._refresh_detail()
+            self._update_disk_footer(library.all_games(config.games_dir()))
+            return False
+        threading.Thread(target=work, daemon=True).start()
 
     def show_stats(self) -> None:
         """Pousse la page Statistiques, sauf si elle est déjà affichée."""
@@ -617,7 +640,8 @@ class Window(Adw.ApplicationWindow):
                 badge("Mise à jour Steam en attente" if g.steam_shortcut else "En attente de Steam", "warn")
             sub.set_label(timefmt.card_line(g.playtime, g.last_played))
             clock.set_visible(g.playtime >= 60)
-            subrow.set_tooltip_text(f"Installé le {_date(g.installed_at)}")
+            tip = f"Installé le {_date(g.installed_at)}"
+            subrow.set_tooltip_text(f"{tip} · {human_size(g.disk_size)}" if g.disk_size else tip)
             # Bouton neutre : l'accent bleu est réservé au bandeau et aux actions à faire.
             button("Jouer", "play", css="card-play", icon="media-playback-start-symbolic")
 
@@ -703,6 +727,7 @@ class Window(Adw.ApplicationWindow):
                 "(C:\\Games\\…) et coche ce que tu veux, puis attends la fin.")
         auto.connect("notify::active", update_hint)
         update_hint()
+        self._space_widgets(box, installer)
         dlg.set_extra_child(box)
         dlg.add_response("cancel", "Annuler")
         dlg.add_response("install", "Installer")
@@ -733,6 +758,27 @@ class Window(Adw.ApplicationWindow):
             self._run_installer(g, installer, auto.get_active())
         dlg.connect("response", on_response)
         dlg.present(self)
+
+    def _space_widgets(self, box: Gtk.Box, installer: Path) -> None:
+        """Ajoute à `box` l'espace libre du disque des jeux, et un avertissement s'il risque d'être juste."""
+        free_row = Gtk.Label(xalign=0, wrap=True, css_classes=["dim-label"])
+        warn = Gtk.Label(xalign=0, wrap=True, visible=False, css_classes=["warning"])
+        box.append(free_row)
+        box.append(warn)
+
+        def work():
+            free = disk.free_space(config.games_dir())
+            need = disk.installer_size(installer)
+            GLib.idle_add(show, free, need)
+
+        def show(free, need):
+            free_row.set_label(f"Espace libre sur le disque des jeux : {human_size(free)}")
+            if disk.low_space(free, need):
+                warn.set_label("Attention : l'installation peut demander jusqu'à 2,5 fois la taille de "
+                               f"l'installateur (≈ {human_size(int(disk.LOW_FACTOR * need))}).")
+                warn.set_visible(True)
+            return False
+        threading.Thread(target=work, daemon=True).start()
 
     def _run_installer(self, g: library.Game, installer: Path, silent: bool) -> None:
         silent = silent and bool(installer_kind(installer))
@@ -901,6 +947,7 @@ class Window(Adw.ApplicationWindow):
             g.exe = str(path)  # hors du dossier du jeu : chemin absolu
         g.status = library.READY
         g.save()
+        self._measure_disk(g)
         desktop.extract_icon(path, g.icon)
         desktop.write_entry(g)
         self.refresh()

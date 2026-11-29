@@ -27,7 +27,7 @@ def _mtime(p: Path) -> float:
 def _signature(win, g: library.Game) -> tuple:
     """Tout ce que la page affiche : si rien ne change, inutile de la reconstruire."""
     return (g.name, g.status, g.slug in win.running, int(g.playtime // 60), g.last_played, g.installed_at,
-            g.steam_shortcut, g.steam_pending, g.proton, tuple(p.name for p in saves.backups(g.slug)[:MAX_SAVES]),
+            g.steam_shortcut, g.steam_pending, g.proton, g.disk_size, tuple(p.name for p in saves.backups(g.slug)[:MAX_SAVES]),
             _mtime(g.hero), _mtime(g.cover), _mtime(g.logo), _mtime(g.dir / stats.SESSIONS))
 
 
@@ -98,6 +98,8 @@ def _facts(g: library.Game) -> Gtk.Widget:
         facts.append(f"Dernière partie {timefmt.since(g.last_played)}")
     if g.installed_at:
         facts.append(f"Installé le {_date(g.installed_at)}")
+    if g.disk_size:
+        facts.append(f"{human_size(g.disk_size)} sur le disque")
     facts.append(f"Proton : {Path(g.proton).name}" if g.proton
                  else f"Proton : par défaut ({Path(config.find_proton()).name})")
     return Gtk.Label(label=" · ".join(facts), xalign=0, wrap=True, css_classes=["dim-label"])

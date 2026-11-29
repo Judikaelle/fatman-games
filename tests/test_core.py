@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fatman_games import config, library, proton, repack, saves, stats  # noqa: E402
+from fatman_games import config, disk, library, proton, repack, saves, stats  # noqa: E402
 from fatman_games.detect import (Candidate, dll_overrides, clean_name, find_executables, guess_name,  # noqa: E402
                                  installer_kind, obvious_exe, slugify)
 
@@ -1078,6 +1078,41 @@ class SortFilterTests(unittest.TestCase):
         self.assertEqual(len(pick("inconnu")), 4)
         self.assertEqual(config.DEFAULTS["sort"], "recent")
         self.assertEqual(config.DEFAULTS["filter"], "all")
+
+
+class DiskTests(unittest.TestCase):
+    def setUp(self):
+        from unittest import mock
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.root = self.tmp / "games"
+        cfgf = self.tmp / "config.json"
+        cfgf.write_text('{"games_dir": "%s"}' % self.root)
+        p = mock.patch.object(config, "CONFIG_FILE", cfgf)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_low_space(self):
+        self.assertTrue(disk.low_space(100, 40))
+        self.assertFalse(disk.low_space(100, 39))
+
+    def test_footer(self):
+        a = library.Game("a", "A", disk_size=1024 ** 3)
+        b = library.Game("b", "B", disk_size=2 * 1024 ** 3)
+        free = 5 * 1024 ** 4
+        self.assertEqual(disk.footer([a, b], free), "3,0 Go utilisés · 5,0 To libres")
+        self.assertEqual(disk.footer([library.Game("c", "C")], free), "5,0 To libres")
+
+    def test_measure_writes_disk_size(self):
+        g = library.create("Jeu", "/x/setup.exe", self.root)
+        make_file(g.dir / "data.bin", 1000)
+        n = disk.measure(g)
+        self.assertGreaterEqual(n, 1000)
+        self.assertEqual(library.get(g.slug, self.root).disk_size, n)
+
+    def test_free_space_missing_dir(self):
+        self.assertGreater(disk.free_space(self.tmp / "n" / "existe" / "pas"), 0)
 
 
 if __name__ == "__main__":
