@@ -32,6 +32,8 @@ DEFAULTS = {
     # Installation automatique : faire tourner l'installateur dans un Gamescope sans affichage.
     # Certains installateurs ouvrent leur fenêtre de progression et des consoles même en mode silencieux.
     "hide_installer_windows": True,
+    # Ajout automatique à Steam : nouveau jeu installé → ajouté à Steam (réglable par jeu).
+    "auto_steam": True,
 }
 
 

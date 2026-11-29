@@ -42,6 +42,8 @@ class Game:
     playtime: float = 0.0       # secondes
     steam_appid: int = 0        # id boutique Steam : sert uniquement à récupérer la jaquette
     steam_shortcut: int = 0     # id du raccourci « jeu non-Steam », 0 = pas dans Steam
+    auto_steam: bool = False    # ajouter ce jeu à Steam automatiquement une fois installé
+    steam_pending: bool = False  # en attente d'ajout à Steam (file d'attente)
     cover_checked: bool = False
     hero_checked: bool = False  # grande illustration Steam (bandeau « Reprendre ») cherchée
     dir: Path = field(default=None, repr=False, compare=False)
@@ -65,6 +67,14 @@ class Game:
     @property
     def hero(self) -> Path:
         return self.dir / "hero.jpg"
+
+    @property
+    def header(self) -> Path:
+        return self.dir / "header.jpg"  # bandeau Steam (460x215), image de la liste Steam
+
+    @property
+    def logo(self) -> Path:
+        return self.dir / "logo.png"    # logo Steam transparent
 
     @property
     def pid_file(self) -> Path:

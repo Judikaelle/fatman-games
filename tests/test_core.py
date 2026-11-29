@@ -228,6 +228,21 @@ class LibraryTests(unittest.TestCase):
             (root / "broken" / library.META).write_text("{oops")
             self.assertEqual(library.all_games(root), [])
 
+    def test_steam_fields_roundtrip(self):
+        with tempfile.TemporaryDirectory() as t:
+            g = library.create("Jeu", "/x/setup.exe", Path(t))
+            self.assertEqual((g.auto_steam, g.steam_pending), (False, False))
+            self.assertEqual((g.header.name, g.logo.name), ("header.jpg", "logo.png"))
+            g.auto_steam, g.steam_pending = True, True
+            g.save()
+            g2 = library.get(g.slug, Path(t))
+            self.assertEqual((g2.auto_steam, g2.steam_pending), (True, True))
+            data = json.loads((g.dir / "game.json").read_text())
+            del data["auto_steam"], data["steam_pending"]
+            (g.dir / "game.json").write_text(json.dumps(data))
+            g3 = library.get(g.slug, Path(t))
+            self.assertEqual((g3.auto_steam, g3.steam_pending), (False, False))
+
 
 class SilentInstallTests(unittest.TestCase):
     def test_installer_kind(self):
