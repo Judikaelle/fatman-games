@@ -33,7 +33,7 @@ def installer_size(installer: Path) -> int:
 
 
 def low_space(free: int, installer_bytes: int) -> bool:
-    return free <= LOW_FACTOR * installer_bytes
+    return installer_bytes > 0 and free <= LOW_FACTOR * installer_bytes
 
 
 def footer(games: list[library.Game], free: int) -> str:

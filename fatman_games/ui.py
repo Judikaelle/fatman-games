@@ -372,17 +372,20 @@ class Window(Adw.ApplicationWindow):
         self.detail_slug = slug
         self.detail_page = detail.build(self, g)
         self.nav.push(self.detail_page)
-        self._measure_disk(g)
+        self._measure_disk(slug)
 
     def _update_disk_footer(self, games: list[library.Game]) -> None:
         """Pied de bibliothèque : espace pris par les jeux et espace libre (lecture rapide)."""
         self.disk_label.set_label(disk.footer(games, disk.free_space(config.games_dir())))
 
-    def _measure_disk(self, g: library.Game) -> None:
+    def _measure_disk(self, slug: str) -> None:
         """Mesure le dossier du jeu dans un fil, puis remet à jour sa page et le pied de page."""
         def work():
+            fresh = library.get(slug)  # copie à part : jamais l'objet partagé avec le fil principal
+            if not fresh:
+                return
             try:
-                disk.measure(g)
+                disk.measure(fresh)
             except OSError:
                 return
             GLib.idle_add(done)
@@ -768,7 +771,10 @@ class Window(Adw.ApplicationWindow):
 
         def work():
             free = disk.free_space(config.games_dir())
-            need = disk.installer_size(installer)
+            try:
+                need = disk.installer_size(installer)
+            except OSError:
+                need = 0
             GLib.idle_add(show, free, need)
 
         def show(free, need):
@@ -947,7 +953,6 @@ class Window(Adw.ApplicationWindow):
             g.exe = str(path)  # hors du dossier du jeu : chemin absolu
         g.status = library.READY
         g.save()
-        self._measure_disk(g)
         desktop.extract_icon(path, g.icon)
         desktop.write_entry(g)
         self.refresh()
@@ -962,6 +967,7 @@ class Window(Adw.ApplicationWindow):
             self.fresh.discard(g.slug)
             if g.delete_installer:
                 self._delete_repack(g.slug, after_install=True)
+        self._measure_disk(g.slug)
 
     # ------------------------------------------------------- installateur
 

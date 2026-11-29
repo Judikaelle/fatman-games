@@ -5,6 +5,8 @@ Pas de base centrale : la liste, c'est le contenu du disque. Supprimer un dossie
 """
 
 import json
+import os
+import threading
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -97,9 +99,13 @@ class Game:
     def save(self) -> None:
         data = asdict(self)
         data.pop("dir")
-        tmp = self.dir / (META + ".tmp")
-        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-        tmp.replace(self.dir / META)
+        # Nom unique par écriture : deux écrivains (fil, autre processus) ne se marchent pas dessus.
+        tmp = self.dir / f"{META}.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+            tmp.replace(self.dir / META)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 def _load(d: Path) -> Game | None:

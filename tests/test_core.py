@@ -1096,6 +1096,18 @@ class DiskTests(unittest.TestCase):
     def test_low_space(self):
         self.assertTrue(disk.low_space(100, 40))
         self.assertFalse(disk.low_space(100, 39))
+        self.assertFalse(disk.low_space(0, 0))
+
+    def test_save_survives_stale_tmp_and_two_objects(self):
+        g = library.create("Jeu", "/x/setup.exe", self.root)
+        (g.dir / "game.json.tmp").write_text("reste")
+        other = library.get(g.slug, self.root)
+        g.playtime = 5
+        g.save()
+        other.disk_size = 7
+        other.save()
+        self.assertEqual(library.get(g.slug, self.root).disk_size, 7)
+        self.assertEqual([p.name for p in g.dir.glob("game.json.*.*tmp")], [])
 
     def test_footer(self):
         a = library.Game("a", "A", disk_size=1024 ** 3)
