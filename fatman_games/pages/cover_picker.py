@@ -35,6 +35,7 @@ class _Picker:
         self.gen = 0          # numéro de la dernière recherche : les résultats plus anciens sont ignorés
         self.timer = 0
         self.busy = False
+        self.last_term = None  # dernier terme cherché : évite de relancer la même recherche
 
         self.dialog = Adw.Dialog(title=f"Jaquette de {game.name}", content_width=520, content_height=600)
         self.entry = Gtk.SearchEntry(placeholder_text="Nom du jeu", text=game.name, hexpand=True)
@@ -94,9 +95,12 @@ class _Picker:
 
     def _start_search(self) -> bool:
         self.timer = 0
+        term = self.entry.get_text().strip()
+        if term == self.last_term:  # ex. « search-changed » du texte initial, déjà cherché
+            return False
+        self.last_term = term
         self.gen += 1
         gen = self.gen
-        term = self.entry.get_text().strip()
         self._clear()
         if not term:
             self._show_status("Tape le nom du jeu.")
@@ -171,6 +175,8 @@ class _Picker:
                     err = "Jeu introuvable."
                 else:
                     job(g)
+            except covers.Offline:
+                err = "Pas de connexion : la jaquette n'a pas changé."
             except Exception:
                 err = "Impossible de changer la jaquette."
             GLib.idle_add(self._done, err)
@@ -179,6 +185,7 @@ class _Picker:
     def _done(self, err: str) -> bool:
         self._set_busy(False)
         if err:
+            self.win.refresh()  # l'état affiché doit refléter le disque, même après un échec
             self.win.toast(err)
             return False
         g = library.get(self.slug)
@@ -197,8 +204,7 @@ class _Picker:
 
     def _reset(self, *_):
         def job(g):
-            if not covers.reset_cover(g):
-                raise RuntimeError("pas de jaquette")
+            covers.reset_cover(g)  # sans correspondance : la carte reprend le dégradé, pas une erreur
         self._run(job)
 
     def _choose_file(self, *_):

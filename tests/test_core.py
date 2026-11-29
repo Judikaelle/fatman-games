@@ -666,7 +666,7 @@ class SteamSyncTests(unittest.TestCase):
         self.assertEqual((disk.playtime, disk.steam_pending), (777.0, True))
         self.assertEqual((disk.steam_appid, disk.cover_checked), (42, True))
         self.assertEqual((g.steam_appid, g.cover_checked), (42, True))
-        other.playtime = 888.0
+        other.playtime, other.steam_appid = 888.0, 42
         other.save()
         g.steam_appid = 42
         with self.mock.patch.object(covers, "_download", return_value=False):
@@ -747,6 +747,92 @@ class CoverPickTests(unittest.TestCase):
             fetch.assert_called_once_with(g)
             self.assertFalse(g.cover.exists())
             self.assertFalse(library.get(g.slug, Path(t)).cover_custom)
+
+    def test_reset_cover_offline_keeps_custom(self):
+        from fatman_games import covers
+        with tempfile.TemporaryDirectory() as t:
+            g = library.create("Jeu", "/x/setup.exe", Path(t))
+            covers.use_custom_cover(g, b"\xff\xd8\xffperso")
+            with self.mock.patch.object(covers, "_get", side_effect=OSError("hors ligne")):
+                with self.assertRaises(covers.Offline):
+                    covers.reset_cover(g)
+            self.assertIn(b"perso", g.cover.read_bytes())
+            self.assertFalse(Path(str(g.cover) + ".custom-bak").exists())
+            fresh = library.get(g.slug, Path(t))
+            self.assertTrue(fresh.cover_custom)
+            self.assertTrue(fresh.cover_checked)
+
+    def test_reset_cover_offline_known_appid(self):
+        from fatman_games import covers
+        with tempfile.TemporaryDirectory() as t:
+            g = library.create("Jeu", "/x/setup.exe", Path(t))
+            library.update_fields(g, steam_appid=5)
+            covers.use_custom_cover(g, b"\xff\xd8\xffperso")
+            with self.mock.patch.object(covers, "_get", side_effect=OSError("hors ligne")):
+                with self.assertRaises(covers.Offline):
+                    covers.reset_cover(g)
+            self.assertIn(b"perso", g.cover.read_bytes())
+            self.assertTrue(library.get(g.slug, Path(t)).cover_custom)
+
+    def test_reset_cover_no_match(self):
+        from fatman_games import covers
+        with tempfile.TemporaryDirectory() as t:
+            g = library.create("Jeu", "/x/setup.exe", Path(t))
+            covers.use_custom_cover(g, b"\xff\xd8\xffperso")
+            with self.mock.patch.object(covers, "_get", return_value=b'{"items":[]}'):
+                self.assertFalse(covers.reset_cover(g))
+            self.assertFalse(g.cover.exists())
+            self.assertFalse(Path(str(g.cover) + ".custom-bak").exists())
+            fresh = library.get(g.slug, Path(t))
+            self.assertFalse(fresh.cover_custom)
+            self.assertTrue(fresh.cover_checked)
+
+    def test_reset_cover_success_replaces_file(self):
+        from fatman_games import covers
+        with tempfile.TemporaryDirectory() as t:
+            g = library.create("Jeu", "/x/setup.exe", Path(t))
+            library.update_fields(g, steam_appid=5)
+            covers.use_custom_cover(g, b"\xff\xd8\xffperso")
+            with self.mock.patch.object(covers, "_get", return_value=b"\xff\xd8\xffsteam"):
+                self.assertTrue(covers.reset_cover(g))
+            self.assertIn(b"steam", g.cover.read_bytes())
+            self.assertFalse(Path(str(g.cover) + ".custom-bak").exists())
+            self.assertFalse(library.get(g.slug, Path(t)).cover_custom)
+
+    def test_custom_cover_set_during_download_survives(self):
+        from fatman_games import covers
+        with tempfile.TemporaryDirectory() as t:
+            g = library.create("Jeu", "/x/setup.exe", Path(t))
+            library.update_fields(g, steam_appid=5)
+            stale = library.get(g.slug, Path(t))  # chargé avant le choix perso
+
+            def get(url, timeout=10):
+                covers.use_custom_cover(library.get(g.slug, Path(t)), b"\xff\xd8\xffperso")
+                return b"\xff\xd8\xffsteam"
+            with self.mock.patch.object(covers, "_get", side_effect=get):
+                self.assertFalse(covers.fetch(stale))
+            self.assertIn(b"perso", g.cover.read_bytes())
+            self.assertFalse(Path(str(g.cover) + ".tmp").exists())
+            self.assertTrue(library.get(g.slug, Path(t)).cover_custom)
+
+    def test_hero_not_written_after_appid_change(self):
+        from fatman_games import covers
+        with tempfile.TemporaryDirectory() as t:
+            g = library.create("Jeu", "/x/setup.exe", Path(t))
+            library.update_fields(g, steam_appid=5)
+            stale = library.get(g.slug, Path(t))
+
+            def get(url, timeout=10):
+                with self.mock.patch.object(covers, "ensure_art"):
+                    covers.set_appid(library.get(g.slug, Path(t)), 9)
+                return b"\xff\xd8\xffvieux"
+            with self.mock.patch.object(covers, "_get", side_effect=get):
+                self.assertFalse(covers.fetch_hero(stale))
+            self.assertFalse(g.hero.exists())
+            self.assertFalse(Path(str(g.hero) + ".tmp").exists())
+            fresh = library.get(g.slug, Path(t))
+            self.assertEqual(fresh.steam_appid, 9)
+            self.assertFalse(fresh.hero_checked)
 
     def test_search(self):
         from fatman_games import covers
