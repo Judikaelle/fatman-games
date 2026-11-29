@@ -130,6 +130,9 @@ class Window(Adw.ApplicationWindow):
         self.busy: set[str] = set()               # désinstallation / recherche en cours
         self.fetching = False
         self.fresh: set[str] = set()              # installés à l'instant : proposer de supprimer l'installateur
+        self.steam_syncing = False                # une écriture dans Steam est en cours
+        self.steam_was_running = steam.is_running()
+        self.steam_toast = None                   # toast « Redémarrer Steam » affiché
 
         css = Gtk.CssProvider()
         css.load_from_data(CSS, -1)
@@ -150,6 +153,10 @@ class Window(Adw.ApplicationWindow):
         refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Actualiser")
         refresh.connect("clicked", lambda *_: self.refresh())
         header.pack_end(refresh)
+        main_menu = Gio.Menu()
+        main_menu.append("Mettre à jour tous les jeux dans Steam", "win.steam-update-all")
+        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=main_menu,
+                                       tooltip_text="Menu"))
         view.add_top_bar(header)
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
@@ -191,16 +198,22 @@ class Window(Adw.ApplicationWindow):
             ("install-log", self._install_log), ("run-log", self._run_log),
             ("stop", self._stop), ("uninstall", self._uninstall),
             ("delete-repack", self._delete_repack), ("settings", self._settings),
-            ("steam", self._steam_toggle), ("retry-install", self._retry_install), ("backup", self._backup), ("restore", self._restore),
+            ("steam", self._steam_toggle), ("steam-update", self._steam_update),
+            ("steam-cancel", self._steam_cancel), ("retry-install", self._retry_install), ("backup", self._backup), ("restore", self._restore),
         ]:
             act = Gio.SimpleAction.new(name, GLib.VariantType.new("s"))
             act.connect("activate", lambda a, p, cb=cb: cb(p.get_string()))
             self.add_action(act)
 
+        update_all = Gio.SimpleAction.new("steam-update-all", None)
+        update_all.connect("activate", lambda *_: self._steam_update_all())
+        self.add_action(update_all)
+
         self._last_minute = int(time.time() // 60)
         GLib.timeout_add_seconds(3, self._poll_running)
         GLib.timeout_add_seconds(2, self._poll_progress)
         self.refresh()
+        self._steam_sync(prompt=False)
 
     # ---------------------------------------------------------------- liste
 
@@ -364,9 +377,15 @@ class Window(Adw.ApplicationWindow):
 
         target = GLib.Variant("s", g.slug)
         menu = Gio.Menu()
+        waiting = g.status == library.READY and g.steam_pending
+        if waiting:
+            steam_entries = [("Annuler l'ajout à Steam", "steam-cancel")]
+        elif g.steam_shortcut:
+            steam_entries = [("Mettre à jour dans Steam", "steam-update"), ("Retirer de Steam", "steam")]
+        else:
+            steam_entries = [("Ajouter à Steam", "steam")]
         sections = [
-            [("Réglages…", "settings"), ("Changer le .exe…", "change-exe"),
-             ("Retirer de Steam" if g.steam_shortcut else "Ajouter à Steam", "steam")],
+            [("Réglages…", "settings"), ("Changer le .exe…", "change-exe"), *steam_entries],
             [("Sauvegarder les saves", "backup"), ("Restaurer des saves…", "restore")],
             [("Ouvrir le dossier", "open-dir"), ("Journal d'installation", "install-log"),
              ("Journal du dernier lancement", "run-log")],
@@ -441,6 +460,8 @@ class Window(Adw.ApplicationWindow):
             sub.set_label(timefmt.session_line(g.last_played, g.playtime))
             button("Arrêter", "stop", "destructive-action", icon="media-playback-stop-symbolic")
         else:
+            if waiting:
+                badge("En attente de Steam", "warn")
             sub.set_label(timefmt.card_line(g.playtime, g.last_played))
             clock.set_visible(g.playtime >= 60)
             subrow.set_tooltip_text(f"Installé le {_date(g.installed_at)}")
@@ -514,6 +535,10 @@ class Window(Adw.ApplicationWindow):
                                subtitle="Une fois le jeu prêt. Définitif, sans corbeille",
                                active=bool(cfg.get("delete_installer", False)))
         opts.append(delete)
+        add_steam = Adw.SwitchRow(title="Ajouter à Steam",
+                                  subtitle="Raccourci avec jaquette et illustrations, pour jouer depuis Steam",
+                                  active=bool(cfg.get("auto_steam", True)))
+        opts.append(add_steam)
         box.append(opts)
         hint = Gtk.Label(wrap=True, xalign=0)
         hint.add_css_class("dim-label")
@@ -541,6 +566,7 @@ class Window(Adw.ApplicationWindow):
             if kind:
                 cfg["auto_install"] = auto.get_active()
             cfg["delete_installer"] = delete.get_active()
+            cfg["auto_steam"] = add_steam.get_active()
             try:
                 config.save(cfg)
             except OSError:
@@ -551,6 +577,7 @@ class Window(Adw.ApplicationWindow):
                 self.toast(f"Impossible de créer le dossier du jeu : {e}")
                 return
             g.delete_installer = delete.get_active()
+            g.auto_steam = add_steam.get_active()
             self._run_installer(g, installer, auto.get_active())
         dlg.connect("response", on_response)
         dlg.present(self)
@@ -728,6 +755,11 @@ class Window(Adw.ApplicationWindow):
         self.toast(f"{g.name} est prêt : bouton « Jouer », ou cherche-le dans le menu K.")
         if g.slug in self.fresh:
             self.fresh.discard(g.slug)
+            if g.auto_steam and not g.steam_shortcut:
+                g.steam_pending = True
+                g.save()
+                self.refresh()
+                self._steam_sync(prompt=True)
             if g.delete_installer:
                 self._delete_repack(g.slug, after_install=True)
 
@@ -819,6 +851,10 @@ class Window(Adw.ApplicationWindow):
 
     def _poll_running(self):
         """Repère aussi les jeux lancés depuis le menu K ou Steam (fichier running.pid)."""
+        steam_up = steam.is_running()
+        if self.steam_was_running and not steam_up:
+            self._steam_sync(prompt=False)      # Steam vient de se fermer : on peut écrire
+        self.steam_was_running = steam_up
         now = {g.slug for g in library.all_games() if g.status == library.READY and proton.is_running(g)}
         minute = int(time.time() // 60)
         if now != self.running:
@@ -971,9 +1007,16 @@ class Window(Adw.ApplicationWindow):
 
     # --------------------------------------------------------------- Steam
 
-    def _with_steam_closed(self, why: str, work, done) -> None:
-        """Steam écrase shortcuts.vdf à sa fermeture : il doit être fermé pendant l'écriture."""
+    def _with_steam_closed(self, why: str, work, done, ask: bool = True) -> None:
+        """Steam écrase shortcuts.vdf à sa fermeture : il doit être fermé pendant l'écriture.
+        Sans `ask`, pas de question : un clic de l'utilisateur vaut déjà accord."""
         def run(restart):
+            self.steam_syncing = True           # la détection de fermeture ne doit pas écrire en même temps
+
+            def finish(result, err):
+                self.steam_syncing = False
+                done(result, err)
+
             def bg():
                 err = None
                 try:
@@ -984,11 +1027,14 @@ class Window(Adw.ApplicationWindow):
                     err, result = e, None
                 if restart:
                     steam.start()
-                GLib.idle_add(lambda: (done(result, err), False)[1])
+                GLib.idle_add(lambda: (finish(result, err), False)[1])
             threading.Thread(target=bg, daemon=True).start()
 
         if not steam.is_running():
             run(False)
+            return
+        if not ask:
+            run(True)
             return
         dlg = Adw.AlertDialog(heading="Steam va redémarrer",
                               body=f"{why}\n\nSteam doit être fermé pendant la modification ; "
@@ -999,6 +1045,106 @@ class Window(Adw.ApplicationWindow):
         dlg.set_close_response("cancel")
         dlg.connect("response", lambda _d, r: r == "go" and run(True))
         dlg.present(self)
+
+    def _steam_sync(self, prompt: bool) -> None:
+        """Ajoute à Steam les jeux en attente. Steam ouvert : on attend sa fermeture, ou un clic."""
+        if self.steam_syncing:
+            return
+        waiting = steamsync.pending()
+        if not waiting:
+            return
+        if steam.is_running():
+            if prompt:
+                self._steam_offer(waiting)
+            return
+        self.steam_syncing = True
+
+        def bg():
+            try:
+                added = steamsync.flush_pending()
+            except (OSError, RuntimeError, ValueError):
+                added = []
+            GLib.idle_add(self._steam_synced, added)
+        threading.Thread(target=bg, daemon=True).start()
+
+    def _steam_synced(self, added, err=None) -> bool:
+        self.steam_syncing = False
+        if err:
+            self.toast(f"Steam : {err}")
+        elif added:
+            self._steam_dismiss_offer()
+            self.toast(f"{added[0].name} ajouté à Steam." if len(added) == 1
+                       else f"{len(added)} jeux ajoutés à Steam.")
+        self.refresh()
+        return False
+
+    def _steam_dismiss_offer(self) -> None:
+        if self.steam_toast:
+            self.steam_toast.dismiss()
+            self.steam_toast = None
+
+    def _steam_offer(self, waiting) -> None:
+        text = (f"{waiting[0].name} sera ajouté à Steam à sa fermeture." if len(waiting) == 1
+                else f"{len(waiting)} jeux seront ajoutés à Steam à sa fermeture.")
+        self._steam_dismiss_offer()
+        toast = Adw.Toast(title=GLib.markup_escape_text(text), timeout=0, button_label="Redémarrer Steam")
+
+        def restart(*_):
+            self.steam_toast = None
+            self._with_steam_closed("Ajouter les jeux en attente à ta bibliothèque Steam.",
+                                    steamsync.flush_pending, self._steam_synced, ask=False)
+        toast.connect("button-clicked", restart)
+        toast.connect("dismissed", lambda t: setattr(self, "steam_toast", None)
+                      if self.steam_toast is t else None)
+        self.steam_toast = toast
+        self.toasts.add_toast(toast)
+
+    def _steam_cancel(self, slug: str) -> None:
+        g = library.get(slug)
+        if not g:
+            return
+        g.steam_pending = False
+        g.save()
+        self.refresh()
+        self.toast(f"{g.name} ne sera pas ajouté à Steam.")
+
+    def _steam_update(self, slug: str) -> None:
+        g = library.get(slug)
+        if not g or not g.steam_shortcut:
+            return
+
+        def done(_appid, err):
+            if err:
+                self.toast(f"Steam : {err}")
+                return
+            self.refresh()
+            self.toast(f"{g.name} mis à jour dans Steam.")
+        self._with_steam_closed(f"Mettre à jour « {g.name} » dans ta bibliothèque Steam "
+                                "(nom, images, lancement).", lambda: steamsync.push(g), done)
+
+    def _steam_update_all(self) -> None:
+        games = [g for g in library.all_games() if g.status == library.READY and g.steam_shortcut]
+        if not games:
+            self.toast("Aucun jeu n'est dans Steam.")
+            return
+
+        def work():
+            failed = []
+            for g in games:
+                try:
+                    steamsync.push(g)
+                except (OSError, RuntimeError, ValueError):
+                    failed.append(g.name)
+            return failed
+
+        def done(failed, err):
+            if err:
+                self.toast(f"Steam : {err}")
+                return
+            self.refresh()
+            ok = len(games) - len(failed)
+            self.toast(f"{ok} jeu(x) mis à jour dans Steam." + (f" Échec : {', '.join(failed)}." if failed else ""))
+        self._with_steam_closed("Mettre à jour tous les jeux dans ta bibliothèque Steam.", work, done)
 
     def _steam_toggle(self, slug: str) -> None:
         g = library.get(slug)

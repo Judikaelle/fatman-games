@@ -35,9 +35,10 @@ Facultatif : `mangohud` et `gamescope` pour les réglages correspondants, `notif
 
 1. **Ajouter un jeu** : glisse le `setup.exe` dans la fenêtre, clique sur **Installer un jeu**, ou double-clique sur le `setup.exe`.
 2. **Vérifie le nom** proposé. Il est deviné à partir du nom du dossier : `Hades II v1.0 + 2 DLCs [Repack]` donne `Hades II`.
-3. **Choisis les deux options** (l'appli retient tes choix pour la fois suivante) :
+3. **Choisis les trois options** (l'appli retient tes choix pour la fois suivante) :
    - **Installation automatique** (activée par défaut) : l'installateur tourne sans fenêtre, avec ses options par défaut, en général tout le jeu et ses DLC. La carte affiche la quantité de données écrites et le débit. Désactive l'option pour choisir toi-même les composants (langue, DLC facultatifs) dans l'installateur Windows, en gardant le dossier proposé (`C:\Games\<nom>`).
    - **Supprimer l'installateur à la fin** (désactivée par défaut) : le `setup.exe` et ses archives sont supprimés dès que le jeu est prêt.
+   - **Ajouter à Steam** (activée par défaut) : à la fin de l'installation, le jeu est ajouté à Steam avec sa jaquette et ses illustrations (voir plus bas).
 4. À la fin, tu reçois une **notification**. Si un `.exe` ressort nettement, il est retenu tout seul et le jeu est prêt. Sinon, l'appli te propose les candidats.
    La **musique de l'installateur est coupée**, fréquente dans les repacks, il **ne peut pas ouvrir son site web**, et la vérification QuickSFV et DirectX ne se lancent pas à la fin.
 5. Si l'installation automatique ne donne rien, la carte passe en **Échec**. *Journal d'installation* donne le détail, et **Réessayer avec la fenêtre** relance l'installateur normalement.
@@ -57,6 +58,8 @@ Facultatif : `mangohud` et `gamescope` pour les réglages correspondants, `notif
 | Réglages… | MangoHud, Gamescope, version de Proton, manette Xbox, options de lancement, variables d'environnement |
 | Changer le .exe… | Relance la détection, ou permet de choisir le fichier à la main |
 | Ajouter à Steam / Retirer de Steam | Raccourci « jeu non-Steam » avec la jaquette, pour Big Picture et la manette |
+| Mettre à jour dans Steam | Renvoie le nom, les images et le lancement vers le raccourci existant |
+| Annuler l'ajout à Steam | Abandonne l'ajout en attente d'un jeu (Steam n'est pas touché) |
 | Sauvegarder les saves | Archive le profil Windows du jeu (voir plus bas) |
 | Restaurer des saves… | Choix d'une sauvegarde par date |
 | Ouvrir le dossier | Ouvre `C:\Games` du jeu |
@@ -78,7 +81,13 @@ Les réglages sont pris en compte au lancement suivant et notés en tête de `la
 
 ### Steam
 
-« Ajouter à Steam » écrit le raccourci dans `userdata/<compte>/config/shortcuts.vdf` et copie la jaquette dans `config/grid/`. Steam réécrit ce fichier quand il se ferme : s'il est ouvert, l'appli te demande l'autorisation de le fermer, puis le relance. Une copie du fichier d'origine est gardée une fois, sous le nom `shortcuts.vdf.fatman-bak`.
+« Ajouter à Steam » écrit le raccourci dans `userdata/<compte>/config/shortcuts.vdf` et envoie dans `config/grid/` la jaquette, le bandeau, l'illustration et le logo. Le jeu est aussi rangé dans une collection « FatMan », et sa dernière partie est renseignée. Une copie du fichier d'origine est gardée une fois, sous le nom `shortcuts.vdf.fatman-bak`.
+
+Steam réécrit `shortcuts.vdf` quand il se ferme : l'appli n'écrit donc que Steam fermé.
+
+- **Automatique** : avec l'option « Ajouter à Steam », le jeu est ajouté dès qu'il est prêt si Steam est fermé. Si Steam est ouvert, la carte affiche **En attente de Steam**, et le jeu est ajouté dès que tu fermes Steam (dans les 3 secondes). Le bouton **Redémarrer Steam** de la notification ferme Steam, ajoute le jeu et relance Steam. Rien n'est jamais fermé sans ton clic. **Annuler l'ajout à Steam** (menu ⋮) abandonne l'attente.
+- **Mise à jour** : « Mettre à jour dans Steam » (menu ⋮) renvoie un jeu ; le menu en haut à droite propose « Mettre à jour tous les jeux dans Steam ».
+- **Temps de jeu** : Steam ne le voit pas pour ces raccourcis, car le jeu passe par l'appli. FatMan le compte et l'affiche sur la carte.
 
 ### Sauvegarde des saves
 
@@ -119,6 +128,7 @@ Le fichier `~/.config/fatman-games/config.json` est facultatif :
   "proton": "",
   "auto_install": true,
   "delete_installer": false,
+  "auto_steam": true,
   "mute_installer": true,
   "block_installer_web": true,
   "skip_installer_extras": true,
@@ -127,7 +137,7 @@ Le fichier `~/.config/fatman-games/config.json` est facultatif :
 ```
 
 - `games_dir` : dossier des jeux.
-- `auto_install`, `delete_installer` : derniers choix de la fenêtre « Installer un jeu », retenus automatiquement.
+- `auto_install`, `delete_installer`, `auto_steam` : derniers choix de la fenêtre « Installer un jeu », retenus automatiquement.
 - `mute_installer` : coupe la musique des installateurs (activé par défaut). Pendant l'installation, l'appli met en sourdine, via `pactl`, les flux audio de l'installateur : ceux qui portent l'étiquette `fatman.install` (posée par `PULSE_PROP`) ou le nom du programme (`setup.tmp`…). Les autres applications ne sont pas touchées, et le jeu garde le son. WirePlumber retient cette sourdine pour le nom `setup.tmp`.
 - `block_installer_web` : empêche l'installateur d'ouvrir une page web à la fin (site du repack), en désactivant `winebrowser` pendant l'installation, et retire les lignes que le repack ajoute au fichier `hosts` du préfixe (activé par défaut). Ce `hosts` ne concerne que Wine, jamais Linux.
 - `hide_installer_windows` : en installation automatique, l'installateur tourne dans un Gamescope sans affichage (`--backend headless`) : sa fenêtre de progression et les consoles Windows qu'il ouvre même en mode silencieux restent invisibles (activé par défaut, ignoré si Gamescope est absent). « Réessayer avec la fenêtre » n'est jamais caché. Une installation cachée qui n'écrit plus rien pendant 10 minutes est arrêtée (installateur figé sur une erreur invisible) et propose ce bouton.
@@ -181,6 +191,8 @@ fatman_games/
   proton.py             umu-run : installation, lancement, temps de jeu, arrêt
   covers.py             jaquettes (boutique Steam)
   steam.py              raccourcis « jeux non-Steam » (VDF binaire)
+  steamsync.py          ajout à Steam : images, raccourci, file d'attente tant que Steam est ouvert
+  timefmt.py            durées et dates affichées sur les cartes
   saves.py              sauvegarde / restauration des saves
   repack.py             suppression de l'installateur téléchargé (avec garde-fous)
   desktop.py            entrées de menu, icônes, notifications
