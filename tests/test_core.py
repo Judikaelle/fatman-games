@@ -4,6 +4,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -1226,6 +1227,23 @@ class WatchTests(unittest.TestCase):
         w2 = watch.Watcher(self.seen)
         w2.scan(self.dir, set())
         self.assertEqual(w2.scan(self.dir, set()), [])
+
+    def test_watch_keeps_non_setup_exe_via_kind(self):
+        p = self._file("a/jeu.exe")
+        with unittest.mock.patch.object(watch, "installer_kind", return_value="inno"):
+            self.assertEqual(watch.installers(self.dir), [p])
+
+    def test_watch_partial_at_root(self):
+        p = self._file("setup.exe")
+        part = self._file("setup.exe.part", 10)
+        self.assertTrue(watch.partial(p, self.dir))
+        part.unlink()
+        self.assertFalse(watch.partial(p, self.dir))
+
+    def test_watch_partial_uppercase(self):
+        p = self._file("a/setup.exe")
+        self._file("a/data.bin.CRDOWNLOAD", 10)
+        self.assertTrue(watch.partial(p, self.dir))
 
     def test_seen_file_corrupt(self):
         self.seen.write_text("{")

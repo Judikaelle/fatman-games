@@ -39,19 +39,26 @@ def _subdirs(folder: Path) -> list[Path]:
         return []
 
 
-def installers(watch_dir: Path) -> list[Path]:
-    """Installateurs dans le dossier et ses sous-dossiers directs (pas plus profond)."""
+def _candidates(watch_dir: Path) -> list[tuple[Path, os.stat_result]]:
+    """Tous les .exe du dossier et de ses sous-dossiers directs (pas plus profond)."""
     watch_dir = Path(watch_dir)
     found = []
     for folder in [watch_dir, *_subdirs(watch_dir)]:
         for p in _exes(folder):
             try:
-                st = p.stat()
+                found.append((p, p.stat()))
             except OSError:
                 continue
-            if p.name.lower().startswith("setup") or _kind(p, st):
-                found.append(p)
     return found
+
+
+def _is_installer(p: Path, st: os.stat_result) -> bool:
+    return p.name.lower().startswith("setup") or bool(_kind(p, st))
+
+
+def installers(watch_dir: Path) -> list[Path]:
+    """Installateurs dans le dossier et ses sous-dossiers directs (pas plus profond)."""
+    return [p for p, st in _candidates(watch_dir) if _is_installer(p, st)]
 
 
 def partial(installer: Path, watch_dir: Path) -> bool:
@@ -90,19 +97,24 @@ class Watcher:
 
     def scan(self, watch_dir: Path, used: set[str]) -> list[Path]:
         watch_dir = Path(watch_dir)
-        sizes, ready = {}, []
-        for p in installers(watch_dir):
+        sizes, ready, keys = {}, [], set()
+        for p, st in _candidates(watch_dir):
+            keys.add((str(p), st.st_size, st.st_mtime_ns))
             try:
-                size = p.stat().st_size
                 key = str(p.resolve())
             except OSError:
                 continue
-            sizes[key] = size
+            sizes[key] = st.st_size
             with self._lock:
-                stable = size > 0 and self._sizes.get(key) == size
+                stable = st.st_size > 0 and self._sizes.get(key) == st.st_size
                 ignored = key in self._seen["ignored"]
-            if stable and key not in used and not ignored and not partial(p, watch_dir):
+            # Un fichier dont la taille bouge n'est pas prêt : inutile de lire ses 16 premiers Mo.
+            if (stable and key not in used and not ignored and _is_installer(p, st)
+                    and not partial(p, watch_dir)):
                 ready.append(p)
+        for k in list(_kind_cache):
+            if k not in keys:
+                del _kind_cache[k]
         with self._lock:
             self._sizes = sizes
         return ready

@@ -283,6 +283,8 @@ class Window(Adw.ApplicationWindow):
         GLib.timeout_add_seconds(2, self._poll_progress)
         self.watcher = watch.Watcher()
         self._watch_busy = False
+        self._watch_again = False
+        self._todo_hidden: set[str] = set()
         GLib.timeout_add_seconds(30, self._watch_tick)
         self.watch_now()
         self.refresh()
@@ -298,33 +300,39 @@ class Window(Adw.ApplicationWindow):
     def watch_now(self) -> None:
         """Lance tout de suite un passage sur le dossier surveillé (dans un fil)."""
         wd = config.load().get("watch_dir", "")
-        if not wd or not Path(wd).is_dir():
+        if not wd:
             self._show_todo([])
             return
         if self._watch_busy:
+            self._watch_again = True  # le dossier a peut-être changé : on refera un passage
             return
         self._watch_busy = True
-        used = set()
-        for g in library.all_games(config.games_dir()):
-            if g.installer:
-                try:
-                    used.add(str(Path(g.installer).resolve()))
-                except OSError:
-                    pass
+        watcher, root = self.watcher, config.games_dir()
 
         def work():
+            rows = []
             try:
-                found = self.watcher.scan(Path(wd), used)
-                rows = [(p, guess_name(p), human_size(disk.installer_size(p)), self.watcher.notified(p))
-                        for p in found]
+                if Path(wd).is_dir():
+                    used = set()
+                    for g in library.all_games(root):
+                        if g.installer:
+                            used.add(str(Path(g.installer).resolve()))
+                    rows = [(p, guess_name(p), human_size(disk.installer_size(p)), watcher.notified(p))
+                            for p in watcher.scan(Path(wd), used)]
             except Exception:  # un dossier illisible ne doit pas casser la fenêtre
                 rows = []
-            GLib.idle_add(self._watch_done, rows)
+            GLib.idle_add(self._watch_done, wd, rows)
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _watch_done(self, rows: list) -> bool:
+    def _watch_done(self, wd: str, rows: list) -> bool:
         self._watch_busy = False
+        if config.load().get("watch_dir", "") != wd or self._watch_again:
+            # Résultat périmé (dossier changé ou désactivé) : on le jette et on repart si besoin.
+            self._watch_again = False
+            if config.load().get("watch_dir", ""):
+                self.watch_now()
+            return False
         self._show_todo([r[:3] for r in rows])
         for path, name, _size, was_notified in rows:
             if not was_notified:
@@ -335,17 +343,31 @@ class Window(Adw.ApplicationWindow):
     def _show_todo(self, rows: list) -> None:
         while (c := self.todo_list.get_first_child()):
             self.todo_list.remove(c)
+        rows = [r for r in rows if str(r[0].resolve()) not in self._todo_hidden]
         for path, name, size in rows:
             row = Adw.ActionRow(title=GLib.markup_escape_text(name),
                                 subtitle=GLib.markup_escape_text(f"{size} · {path.parent}"))
             ignore = Gtk.Button(label="Ignorer", valign=Gtk.Align.CENTER)
             install = Gtk.Button(label="Installer", valign=Gtk.Align.CENTER, css_classes=["suggested-action"])
             ignore.connect("clicked", self._todo_ignore, path, row)
-            install.connect("clicked", lambda _b, p=path: self.start_install(p))
+            install.connect("clicked", self._todo_install, path, row)
             row.add_suffix(ignore)
             row.add_suffix(install)
             self.todo_list.append(row)
         self.todo_box.set_visible(bool(rows))
+
+    def _todo_install(self, _btn, path: Path, row) -> None:
+        # La ligne disparaît tout de suite et reste cachée pendant la fenêtre d'installation :
+        # un second clic ou un passage du fil ne doit pas lancer deux fois le même installateur.
+        key = str(path.resolve())
+        self._todo_hidden.add(key)
+        self.todo_list.remove(row)
+        self.todo_box.set_visible(self.todo_list.get_first_child() is not None)
+
+        def after():
+            self._todo_hidden.discard(key)
+            self.watch_now()  # installé : il est « utilisé » ; annulé : la ligne revient
+        self.start_install(path, then=after)
 
     def _todo_ignore(self, _btn, path: Path, row) -> None:
         self.watcher.ignore(path)
