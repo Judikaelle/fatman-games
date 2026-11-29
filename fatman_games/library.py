@@ -45,6 +45,7 @@ class Game:
     auto_steam: bool = False    # ajouter ce jeu à Steam automatiquement une fois installé
     steam_pending: bool = False  # en attente d'ajout à Steam (file d'attente)
     cover_checked: bool = False
+    cover_custom: bool = False  # jaquette choisie par l'utilisateur : jamais écrasée
     hero_checked: bool = False  # grande illustration Steam (bandeau « Reprendre ») cherchée
     dir: Path = field(default=None, repr=False, compare=False)
 

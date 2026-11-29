@@ -46,6 +46,16 @@ def find_appid(name: str) -> int:
     return 0
 
 
+def search(term: str) -> list[dict]:
+    """Jeux de la boutique Steam dont le nom correspond : [{"appid", "name", "image"}]. [] hors ligne."""
+    try:
+        data = json.loads(_get(SEARCH.format(q=urllib.parse.quote(term))))
+        return [{"appid": int(it["id"]), "name": it.get("name", ""), "image": it.get("tiny_image", "")}
+                for it in data.get("items") or []]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
 def _assets(appid: int) -> tuple[str, dict]:
     """(asset_url_format, assets) de la boutique Steam, ou ("", {}) sans réponse."""
     try:
@@ -103,6 +113,8 @@ def fetch_hero(game: Game) -> bool:
 
 def fetch(game: Game) -> bool:
     """Télécharge cover.jpg si possible. Marque le jeu comme vérifié dans tous les cas."""
+    if game.cover_custom:
+        return False  # jaquette choisie par l'utilisateur : on n'y touche pas
     ok = False
     try:
         appid = game.steam_appid or find_appid(game.name)
@@ -150,7 +162,7 @@ def ensure_art(game: Game) -> None:
 
     Chaque étape est tentée seule : un échec n'empêche pas les suivantes."""
     steps = [
-        (lambda: not game.cover.exists() and not game.cover_checked, fetch),
+        (lambda: not game.cover_custom and not game.cover.exists() and not game.cover_checked, fetch),
         (lambda: not game.hero.exists() and not game.hero_checked, fetch_hero),
         (lambda: not game.header.exists(), fetch_header),
         (lambda: not game.logo.exists(), fetch_logo),
@@ -161,3 +173,28 @@ def ensure_art(game: Game) -> None:
                 step(game)
         except (OSError, ValueError):
             pass
+
+
+def set_appid(game: Game, appid: int) -> None:
+    """Change le jeu Steam associé : les images viennent alors du nouveau jeu (sauf la jaquette perso)."""
+    update_fields(game, steam_appid=appid, cover_checked=False, hero_checked=False)
+    for f in (game.hero, game.header, game.logo) + (() if game.cover_custom else (game.cover,)):
+        f.unlink(missing_ok=True)
+    ensure_art(game)
+
+
+def use_custom_cover(game: Game, jpeg: bytes) -> None:
+    """Pose une jaquette choisie par l'utilisateur ; lève ValueError si ce n'est pas un JPEG."""
+    if not jpeg.startswith(b"\xff\xd8\xff"):
+        raise ValueError("pas un JPEG")
+    tmp = Path(str(game.cover) + ".tmp")
+    tmp.write_bytes(jpeg)
+    tmp.replace(game.cover)
+    update_fields(game, cover_custom=True, cover_checked=True)
+
+
+def reset_cover(game: Game) -> bool:
+    """Reprend la jaquette de Steam à la place de celle choisie."""
+    update_fields(game, cover_custom=False, cover_checked=False)
+    game.cover.unlink(missing_ok=True)
+    return fetch(game)

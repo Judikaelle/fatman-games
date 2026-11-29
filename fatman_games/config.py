@@ -51,6 +51,14 @@ def save(cfg: dict) -> None:
     CONFIG_FILE.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
 
 
+def set_value(key: str, value) -> dict:
+    """Change un réglage et l'enregistre. Renvoie la configuration à jour."""
+    cfg = load()
+    cfg[key] = value
+    save(cfg)
+    return cfg
+
+
 def games_dir(cfg: dict | None = None) -> Path:
     return Path((cfg or load())["games_dir"]).expanduser()
 

@@ -693,5 +693,86 @@ class SteamSyncTests(unittest.TestCase):
         self.assertEqual(calls, ["cover", "hero", "header", "logo"])
 
 
+class CoverPickTests(unittest.TestCase):
+    from unittest import mock
+
+    def test_custom_cover_survives_fetch(self):
+        from fatman_games import covers
+        with tempfile.TemporaryDirectory() as t:
+            g = library.create("Jeu", "/x/setup.exe", Path(t))
+            covers.use_custom_cover(g, b"\xff\xd8\xffperso")
+            self.assertIn(b"perso", g.cover.read_bytes())
+            self.assertTrue(library.get(g.slug, Path(t)).cover_custom)
+            g.steam_appid = 9
+            with self.mock.patch.object(covers, "_get", return_value=b"\xff\xd8\xffautre"):
+                covers.fetch(g)
+                covers.ensure_art(g)
+            self.assertIn(b"perso", g.cover.read_bytes())
+
+    def test_custom_cover_rejects_non_jpeg(self):
+        from fatman_games import covers
+        with tempfile.TemporaryDirectory() as t:
+            g = library.create("Jeu", "/x/setup.exe", Path(t))
+            with self.assertRaises(ValueError):
+                covers.use_custom_cover(g, b"PNG...")
+            self.assertFalse(g.cover.exists())
+            self.assertFalse(library.get(g.slug, Path(t)).cover_custom)
+
+    def test_set_appid_replaces_all_art(self):
+        from fatman_games import covers
+        with tempfile.TemporaryDirectory() as t:
+            g = library.create("Jeu", "/x/setup.exe", Path(t))
+            for custom in (False, True):
+                library.update_fields(g, cover_custom=custom, cover_checked=True, hero_checked=True)
+                for f in (g.cover, g.hero, g.header, g.logo):
+                    f.write_bytes(b"x")
+                with self.mock.patch.object(covers, "ensure_art") as ensure:
+                    covers.set_appid(g, 42)
+                ensure.assert_called_once_with(g)
+                fresh = library.get(g.slug, Path(t))
+                self.assertEqual(fresh.steam_appid, 42)
+                self.assertFalse(fresh.cover_checked)
+                self.assertFalse(fresh.hero_checked)
+                self.assertEqual(g.cover.exists(), custom)
+                for f in (g.hero, g.header, g.logo):
+                    self.assertFalse(f.exists())
+
+    def test_reset_cover(self):
+        from fatman_games import covers
+        with tempfile.TemporaryDirectory() as t:
+            g = library.create("Jeu", "/x/setup.exe", Path(t))
+            covers.use_custom_cover(g, b"\xff\xd8\xffperso")
+            with self.mock.patch.object(covers, "fetch", return_value=True) as fetch:
+                self.assertTrue(covers.reset_cover(g))
+            fetch.assert_called_once_with(g)
+            self.assertFalse(g.cover.exists())
+            self.assertFalse(library.get(g.slug, Path(t)).cover_custom)
+
+    def test_search(self):
+        from fatman_games import covers
+        api = b'{"items":[{"id":7,"name":"Jeu","tiny_image":"https://x/t.jpg"}]}'
+        with self.mock.patch.object(covers, "_get", return_value=api):
+            self.assertEqual(covers.search("Jeu"),
+                             [{"appid": 7, "name": "Jeu", "image": "https://x/t.jpg"}])
+
+    def test_search_offline(self):
+        from fatman_games import covers
+        with self.mock.patch.object(covers, "_get", side_effect=OSError):
+            self.assertEqual(covers.search("Jeu"), [])
+
+
+class ConfigTests(unittest.TestCase):
+    def test_set_value(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as t:
+            with mock.patch.object(config, "CONFIG_DIR", Path(t)), \
+                    mock.patch.object(config, "CONFIG_FILE", Path(t) / "config.json"):
+                cfg = config.set_value("auto_steam", False)
+                self.assertIs(cfg["auto_steam"], False)
+                loaded = config.load()
+                self.assertIs(loaded["auto_steam"], False)
+                self.assertEqual(loaded["mute_installer"], config.DEFAULTS["mute_installer"])
+
+
 if __name__ == "__main__":
     unittest.main()
