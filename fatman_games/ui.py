@@ -12,7 +12,7 @@ gi.require_version("Adw", "1")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
-from . import APP_ID, APP_NAME, audio, config, covers, desktop, library, proton, repack, saves, steam, timefmt  # noqa: E402
+from . import APP_ID, APP_NAME, audio, config, covers, desktop, library, proton, repack, saves, steam, steamsync, timefmt  # noqa: E402
 from .detect import find_executables, guess_name, human_size, installer_kind, obvious_exe  # noqa: E402
 
 MAX_CANDIDATES = 15
@@ -1024,20 +1024,12 @@ class Window(Adw.ApplicationWindow):
             return
 
         def work():
-            return steam.add(
-                g.name, f'"{desktop.launcher_command()}"', f'"{g.dir}"',
-                icon=str(g.icon) if g.icon.exists() else "",
-                art={"portrait": g.cover} if g.cover.exists() else None,
-                launch_options=f"--play {g.slug}",
-            )
+            return steamsync.push(g)
 
-        def done(appid, err):
+        def done(_appid, err):
             if err:
                 self.toast(f"Steam : {err}")
                 return
-            fresh = library.get(slug) or g
-            fresh.steam_shortcut = appid
-            fresh.save()
             self.refresh()
             self.toast(f"{g.name} ajouté à Steam (jeux non-Steam), jaquette comprise.")
         self._with_steam_closed(f"Ajouter « {g.name} » à ta bibliothèque Steam, "

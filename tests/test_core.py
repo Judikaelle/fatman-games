@@ -476,5 +476,79 @@ class TimeFmtTests(unittest.TestCase):
         self.assertEqual(session_line(1000, 0, now=1000 + 5 * 60), "En jeu depuis 5 min")
 
 
+class SteamSyncTests(unittest.TestCase):
+    def setUp(self):
+        from unittest import mock
+        self.mock = mock
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "games"
+        self.ud = Path(tmp.name) / "userdata/123"
+        (self.ud / "config").mkdir(parents=True)
+        self.vdf = self.ud / "config/shortcuts.vdf"
+
+    def _game(self, name="Jeu", status=library.READY, pending=True, cover=True):
+        g = library.create(name, "setup.exe", self.root)
+        g.status, g.steam_pending = status, pending
+        g.save()
+        if cover:
+            g.cover.write_bytes(b"\xff\xd8\xffjpeg")
+        return g
+
+    def _patch(self, running=False, ud="default", art=True):
+        from fatman_games import covers, steam
+        patches = [self.mock.patch.object(steam, "is_running", return_value=running),
+                   self.mock.patch.object(steam, "user_dir", return_value=self.ud if ud == "default" else ud)]
+        if art:
+            patches.append(self.mock.patch.object(covers, "ensure_art"))
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_flush_adds_pending(self):
+        from fatman_games import steamsync
+        self._patch()
+        g = self._game()
+        done = steamsync.flush_pending(self.root)
+        self.assertEqual([d.slug for d in done], [g.slug])
+        fresh = library.get(g.slug, self.root)
+        self.assertNotEqual(fresh.steam_shortcut, 0)
+        self.assertFalse(fresh.steam_pending)
+        self.assertTrue((self.ud / f"config/grid/{fresh.steam_shortcut}p.jpg").exists())
+
+    def test_flush_skips_when_steam_running(self):
+        from fatman_games import steamsync
+        self._patch(running=True)
+        g = self._game()
+        self.assertEqual(steamsync.flush_pending(self.root), [])
+        self.assertFalse(self.vdf.exists())
+        self.assertTrue(library.get(g.slug, self.root).steam_pending)
+
+    def test_flush_without_steam_account(self):
+        from fatman_games import steamsync
+        self._patch(ud=None)
+        self._game()
+        self.assertEqual(steamsync.flush_pending(self.root), [])
+
+    def test_flush_ignores_not_ready_and_cancelled(self):
+        from fatman_games import steamsync
+        self._patch()
+        self._game("Sans exe", status=library.NEEDS_EXE)
+        self._game("Pas en attente", pending=False)
+        self.assertEqual(steamsync.flush_pending(self.root), [])
+        self.assertFalse(self.vdf.exists())
+
+    def test_push_without_network(self):
+        from fatman_games import covers, steam, steamsync
+        self._patch(art=False)
+        g = self._game(cover=False)
+        g.icon.write_bytes(b"\x89PNG")
+        with self.mock.patch.object(covers, "_get", side_effect=OSError("hors ligne")):
+            appid = steamsync.push(g)
+        entry = next(iter(steam.loads(self.vdf.read_bytes())["shortcuts"].values()))
+        self.assertEqual(entry["appid"], appid)
+        self.assertEqual(entry["icon"], str(g.icon))
+
+
 if __name__ == "__main__":
     unittest.main()
