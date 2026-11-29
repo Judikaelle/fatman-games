@@ -122,6 +122,23 @@ def get(slug: str, root: Path | None = None) -> Game | None:
     return _load(root / slug)
 
 
+def update_fields(game: Game, **fields) -> Game:
+    """Écrit seulement ces champs dans game.json, sur la version à jour du disque.
+
+    Évite qu'un objet chargé plus tôt (thread de jaquettes, push) n'écrase un temps de jeu ou
+    un état d'attente écrits entre-temps. Les champs sont aussi posés sur `game`. Renvoie la
+    version enregistrée (`game` si le dossier a disparu : rien n'est alors écrit)."""
+    for k, v in fields.items():
+        setattr(game, k, v)
+    fresh = get(game.slug, game.dir.parent)
+    if fresh is None:
+        return game
+    for k, v in fields.items():
+        setattr(fresh, k, v)
+    fresh.save()
+    return fresh
+
+
 def create(name: str, installer: str, root: Path | None = None) -> Game:
     root = root or config.games_dir()
     root.mkdir(parents=True, exist_ok=True)

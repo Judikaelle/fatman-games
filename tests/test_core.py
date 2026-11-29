@@ -228,9 +228,35 @@ class SteamTests(unittest.TestCase):
                 self.assertEqual(a, b)
                 data = steam.loads((ud / "config/shortcuts.vdf").read_bytes())
                 self.assertEqual(len(data["shortcuts"]), 1)
-                self.assertFalse((grid / f"{a}_hero.jpg").exists())
-                self.assertFalse((grid / f"{a}_logo.png").exists())
+                # l'illustration de l'utilisateur n'est jamais supprimée par add
+                self.assertTrue((grid / f"{a}_hero.jpg").exists())
+                self.assertTrue((grid / f"{a}_logo.png").exists())
                 self.assertTrue((grid / f"{a}p.jpg").exists())
+                self.assertTrue(steam.remove(a))
+                self.assertFalse((grid / f"{a}_hero.jpg").exists())
+
+    def test_add_keeps_user_fields_on_update(self):
+        from unittest import mock
+        from fatman_games import steam
+        with tempfile.TemporaryDirectory() as tmp:
+            ud = Path(tmp) / "userdata/123"
+            (ud / "config").mkdir(parents=True)
+            with mock.patch.object(steam, "user_dir", return_value=ud):
+                a = steam.add("Jeu", '"/bin/l"', '"/g"')
+                vdf = ud / "config/shortcuts.vdf"
+                data = steam.loads(vdf.read_bytes())
+                e = data["shortcuts"]["0"]
+                e.update({"tags": {"0": "Favoris"}, "IsHidden": 1, "AllowOverlay": 0,
+                          "AllowDesktopConfig": 0, "OpenVR": 1, "LaunchOptions": "x", "LastPlayTime": 1})
+                vdf.write_bytes(steam.dumps(data))
+                self.assertEqual(steam.add("Jeu", '"/bin/l"', '"/g"', launch_options="--play a", last_played=5), a)
+                e = steam.loads(vdf.read_bytes())["shortcuts"]["0"]
+                self.assertEqual(e["tags"], {"0": "Favoris", "1": "FatMan"})
+                self.assertEqual((e["IsHidden"], e["AllowOverlay"], e["AllowDesktopConfig"], e["OpenVR"]), (1, 0, 0, 1))
+                self.assertEqual((e["LaunchOptions"], e["LastPlayTime"]), ("--play a", 5))
+                steam.add("Jeu", '"/bin/l"', '"/g"')
+                e = steam.loads(vdf.read_bytes())["shortcuts"]["0"]
+                self.assertEqual(e["tags"], {"0": "Favoris", "1": "FatMan"})
 
 
 class LibraryTests(unittest.TestCase):
@@ -459,6 +485,8 @@ class TimeFmtTests(unittest.TestCase):
         self.assertEqual(duration(9 * 3600 + 59 * 60), "9 h 59")
         self.assertEqual(duration(12 * 3600 + 30 * 60), "12 h")
         self.assertEqual(duration(30), "")
+        self.assertEqual(duration(10 * 3600 + 5 * 60), "10 h")
+        self.assertEqual(duration(3600), "1 h 00")
 
     def test_card_line(self):
         import time
@@ -587,6 +615,82 @@ class SteamSyncTests(unittest.TestCase):
         self.assertEqual([d.slug for d in done], [b.slug])
         self.assertTrue(library.get(a.slug, self.root).steam_pending)
         self.assertFalse(library.get(b.slug, self.root).steam_pending)
+
+    def test_push_aborts_if_steam_opens_meanwhile(self):
+        from fatman_games import steam, steamsync
+        self._patch()
+        g = self._game()
+        with self.mock.patch.object(steam, "is_running", return_value=True):
+            with self.assertRaises(RuntimeError):
+                steamsync.push(g)
+        self.assertFalse(self.vdf.exists())
+        self.assertTrue(library.get(g.slug, self.root).steam_pending)
+
+    def test_push_removes_shortcut_of_uninstalled_game(self):
+        import shutil
+        from fatman_games import steam, steamsync
+        self._patch()
+        g = self._game()
+        real_add = steam.add
+
+        def add(*a, **k):
+            appid = real_add(*a, **k)
+            shutil.rmtree(g.dir)  # désinstallé pendant l'écriture
+            return appid
+        with self.mock.patch.object(steam, "add", side_effect=add):
+            with self.assertRaises(RuntimeError):
+                steamsync.push(g)
+        self.assertEqual(steam.loads(self.vdf.read_bytes())["shortcuts"], {})
+
+    def test_queued_push_skips_cancelled_game(self):
+        from fatman_games import steam, steamsync
+        self._patch()
+        g = self._game()
+        cancel = lambda *_a: library.update_fields(library.get(g.slug, self.root), steam_pending=False)  # noqa: E731
+        with self.mock.patch.object(steamsync.covers, "ensure_art", side_effect=cancel):
+            self.assertEqual(steamsync.flush_pending(self.root), [])
+        self.assertFalse(self.vdf.exists())
+        self.assertEqual(library.get(g.slug, self.root).steam_shortcut, 0)
+
+    def test_cover_fetch_keeps_concurrent_changes(self):
+        from fatman_games import covers
+        self._patch(art=False)
+        g = self._game(cover=False)  # chargé ici, périmé ensuite
+        other = library.get(g.slug, self.root)
+        other.playtime, other.steam_pending = 777.0, True
+        other.save()
+        with self.mock.patch.object(covers, "find_appid", return_value=42), \
+                self.mock.patch.object(covers, "_download", return_value=True):
+            self.assertTrue(covers.fetch(g))
+        disk = library.get(g.slug, self.root)
+        self.assertEqual((disk.playtime, disk.steam_pending), (777.0, True))
+        self.assertEqual((disk.steam_appid, disk.cover_checked), (42, True))
+        self.assertEqual((g.steam_appid, g.cover_checked), (42, True))
+        other.playtime = 888.0
+        other.save()
+        g.steam_appid = 42
+        with self.mock.patch.object(covers, "_download", return_value=False):
+            covers.fetch_hero(g)
+        disk = library.get(g.slug, self.root)
+        self.assertEqual((disk.playtime, disk.hero_checked), (888.0, True))
+
+    def test_ensure_art_steps_are_independent(self):
+        from fatman_games import covers
+        g = self._game(cover=False)
+        g.steam_appid = 5
+        calls = []
+
+        def boom(name):
+            def f(_g):
+                calls.append(name)
+                raise ValueError("json")
+            return f
+        with self.mock.patch.object(covers, "fetch", boom("cover")), \
+                self.mock.patch.object(covers, "fetch_hero", boom("hero")), \
+                self.mock.patch.object(covers, "fetch_header", boom("header")), \
+                self.mock.patch.object(covers, "fetch_logo", boom("logo")):
+            covers.ensure_art(g)
+        self.assertEqual(calls, ["cover", "hero", "header", "logo"])
 
 
 if __name__ == "__main__":

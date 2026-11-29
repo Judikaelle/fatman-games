@@ -114,12 +114,12 @@ class TimeFmtTests(unittest.TestCase):
 - Consumes: `Game.header`, `Game.logo` (Task 3).
 - Produces:
   - `steam.GRID = {"portrait": "{id}p.jpg", "wide": "{id}.jpg", "hero": "{id}_hero.jpg", "logo": "{id}_logo.png"}`
-  - `steam.add(name, exe, start_dir, icon="", art: dict[str, Path] | None = None, launch_options="", last_played: int = 0, collection: str = "FatMan") -> int` — remplace le paramètre `cover` ; `LastPlayTime=last_played`, `tags={"0": collection}` ; copie chaque image de `art` existante vers son nom `GRID` et supprime les noms `GRID` dont la clé est absente de `art`.
+  - `steam.add(name, exe, start_dir, icon="", art: dict[str, Path] | None = None, launch_options="", last_played: int = 0, collection: str = "FatMan") -> int` — remplace le paramètre `cover` ; `LastPlayTime=last_played`, `tags={"0": collection}` ; copie chaque image de `art` existante vers son nom `GRID` ; ne supprime jamais une image absente de `art` (celles de l'utilisateur restent, seul `remove` les supprime).
   - `steam.remove(appid)` supprime les quatre fichiers `GRID`.
   - `covers.header_urls(appid) -> list[str]` (clés `header_2x`, `header`, `main_capsule_2x`, `main_capsule` ; repli `header.jpg`) ; `covers.fetch_header(game) -> bool` ; `covers.fetch_logo(game) -> bool` ; `covers.ensure_art(game) -> None`.
 
 - [ ] **Step 1: Tests**
-  - `test_add_updates_in_place` : `add` avec `art={"portrait": p, "hero": h, "logo": l}` et `last_played=1700000000` → entrée avec `LastPlayTime == 1700000000`, `tags == {"0": "FatMan"}`, fichiers `{a}p.jpg`, `{a}_hero.jpg`, `{a}_logo.png` présents ; deuxième `add` même nom/exe avec `art={"portrait": p}` → même appid, une seule entrée, `{a}_hero.jpg` supprimé.
+  - `test_add_updates_in_place` : `add` avec `art={"portrait": p, "hero": h, "logo": l}` et `last_played=1700000000` → entrée avec `LastPlayTime == 1700000000`, `tags == {"0": "FatMan"}`, fichiers `{a}p.jpg`, `{a}_hero.jpg`, `{a}_logo.png` présents ; deuxième `add` même nom/exe avec `art={"portrait": p}` → même appid, une seule entrée, `{a}_hero.jpg` toujours présent.
   - `test_vdf_round_trip_and_shortcut` adapté (`cover=` → `art={"portrait": cover}`) ; après `remove`, aucun des quatre fichiers.
   - `test_header_and_logo` : API simulée avec `"header_2x":"d/header_2x.jpg"` → `header_urls(9)[0] == CDN + "steam/apps/9/d/header_2x.jpg?t=1"` ; `fetch_logo` avec `_get` renvoyant `b"\x89PNG..."` écrit `logo.png` ; avec `_get` levant `OSError` et un faux `librarycache/<id>/x/logo.png` (via `covers.LIBRARYCACHE` patché) → copie locale.
 - [ ] **Step 2: Échec attendu** (`TypeError` sur `art`, `AttributeError` sur `header_urls`).

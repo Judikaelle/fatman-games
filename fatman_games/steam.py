@@ -9,6 +9,7 @@ import re
 import shutil
 import struct
 import subprocess
+import threading
 import time
 import zlib
 from pathlib import Path
@@ -142,6 +143,8 @@ def _save(path: Path, data: dict) -> None:
     os.replace(tmp, path)
 
 
+_write_lock = threading.Lock()  # un seul écrivain à la fois dans shortcuts.vdf
+
 # Images de la bibliothèque Steam, rangées dans userdata/<id>/config/grid.
 GRID = {"portrait": "{id}p.jpg", "wide": "{id}.jpg", "hero": "{id}_hero.jpg", "logo": "{id}_logo.png"}
 
@@ -150,35 +153,41 @@ def add(name: str, exe: str, start_dir: str, icon: str = "", art: dict[str, Path
         launch_options: str = "", last_played: int = 0, collection: str = "FatMan") -> int:
     """Ajoute (ou met à jour) le raccourci. Renvoie son appid. Steam doit être fermé.
 
-    `art` associe une clé de GRID à une image ; les images GRID absentes de `art` sont retirées."""
+    `art` associe une clé de GRID à une image : seules ces images sont écrites, une image
+    déjà présente dans Steam pour une autre clé est laissée telle quelle. Un raccourci existant
+    garde ses réglages et ses étiquettes ; seuls les champs de FatMan sont mis à jour."""
     ud = user_dir()
     if not ud:
         raise RuntimeError("Aucun compte Steam trouvé sur ce PC.")
     path = ud / "config/shortcuts.vdf"
-    data = _load(path)
-    sc = data.setdefault("shortcuts", {})
     appid = shortcut_appid(exe, name)
-    entry = {
-        "appid": appid, "AppName": name, "Exe": exe, "StartDir": start_dir, "icon": icon,
-        "ShortcutPath": "", "LaunchOptions": launch_options, "IsHidden": 0,
-        "AllowDesktopConfig": 1, "AllowOverlay": 1, "OpenVR": 0, "Devkit": 0,
-        "DevkitGameID": "", "DevkitOverrideAppID": 0, "LastPlayTime": last_played,
-        "FlatpakAppID": "", "sortas": "", "tags": {"0": collection},
-    }
-    key = next((k for k, v in sc.items() if isinstance(v, dict) and v.get("appid") == appid), None)
-    if key is None:
-        key = str(max((int(k) for k in sc if k.isdigit()), default=-1) + 1)
-    sc[key] = entry
-    _save(path, data)
-    art = art or {}
+    with _write_lock:
+        data = _load(path)
+        sc = data.setdefault("shortcuts", {})
+        key = next((k for k, v in sc.items() if isinstance(v, dict) and v.get("appid") == appid), None)
+        old = sc[key] if key is not None else {}
+        tags = old.get("tags") if isinstance(old.get("tags"), dict) else {}
+        if collection not in tags.values():
+            tags = {**tags, str(max((int(k) for k in tags if k.isdigit()), default=-1) + 1): collection}
+        entry = {
+            "appid": appid, "AppName": name, "Exe": exe, "StartDir": start_dir, "icon": icon,
+            "ShortcutPath": "", "LaunchOptions": launch_options, "IsHidden": 0,
+            "AllowDesktopConfig": 1, "AllowOverlay": 1, "OpenVR": 0, "Devkit": 0,
+            "DevkitGameID": "", "DevkitOverrideAppID": 0, "LastPlayTime": last_played,
+            "FlatpakAppID": "", "sortas": "", "tags": tags,
+        }
+        for k, v in old.items():  # le reste appartient à l'utilisateur
+            if k not in ("appid", "AppName", "Exe", "StartDir", "icon", "LaunchOptions", "LastPlayTime", "tags"):
+                entry[k] = v
+        if key is None:
+            key = str(max((int(k) for k in sc if k.isdigit()), default=-1) + 1)
+        sc[key] = entry
+        _save(path, data)
     grid = ud / "config/grid"
-    for kind, tpl in GRID.items():
-        src, dest = art.get(kind), grid / tpl.format(id=appid)
-        if src and src.exists():
+    for kind, src in (art or {}).items():
+        if kind in GRID and src and src.exists():
             grid.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dest)
-        else:
-            dest.unlink(missing_ok=True)
+            shutil.copyfile(src, grid / GRID[kind].format(id=appid))
     return appid
 
 
@@ -189,13 +198,14 @@ def remove(appid: int) -> bool:
     path = ud / "config/shortcuts.vdf"
     if not path.exists():
         return False
-    data = _load(path)
-    sc = data.get("shortcuts", {})
-    kept = [v for v in sc.values() if not (isinstance(v, dict) and v.get("appid") == appid)]
-    if len(kept) == len(sc):
-        return False
-    data["shortcuts"] = {str(i): v for i, v in enumerate(kept)}
-    _save(path, data)
+    with _write_lock:
+        data = _load(path)
+        sc = data.get("shortcuts", {})
+        kept = [v for v in sc.values() if not (isinstance(v, dict) and v.get("appid") == appid)]
+        if len(kept) == len(sc):
+            return False
+        data["shortcuts"] = {str(i): v for i, v in enumerate(kept)}
+        _save(path, data)
     for tpl in GRID.values():
         (ud / "config/grid" / tpl.format(id=appid)).unlink(missing_ok=True)
     return True

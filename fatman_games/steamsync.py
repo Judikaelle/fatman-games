@@ -24,25 +24,30 @@ def _fresh(game: Game) -> Game:
     return library.get(game.slug, game.dir.parent) or game
 
 
-def push(game: Game, fetch: bool = True) -> int:
-    """Ajoute le jeu à shortcuts.vdf (Steam doit être fermé). Renvoie l'appid."""
+def push(game: Game, fetch: bool = True, queued: bool = False) -> int:
+    """Ajoute le jeu à shortcuts.vdf (Steam doit être fermé). Renvoie l'appid.
+
+    `queued` : appel depuis la file d'attente ; si l'ajout a été annulé entre-temps, ne fait rien (renvoie 0)."""
     if fetch:
         work = _fresh(game)
         covers.ensure_art(work)
         for f in SYNCED:
             setattr(game, f, getattr(work, f))
+    now = _fresh(game)
+    if queued and not now.steam_pending and not now.steam_shortcut:
+        return 0  # annulé pendant les téléchargements
+    if steam.is_running():  # Steam a pu s'ouvrir pendant les téléchargements
+        raise RuntimeError("Steam s'est ouvert entre-temps.")
     appid = steam.add(
         game.name, f'"{desktop.launcher_command()}"', f'"{game.dir}"',
         icon=str(game.icon) if game.icon.exists() else "",
         art=art(game), launch_options=f"--play {game.slug}",
-        last_played=int(game.last_played or 0),
+        last_played=int(now.last_played or 0),
     )
-    game.steam_shortcut = appid
-    game.steam_pending = False
-    fresh = _fresh(game)  # ne réécrit que nos champs, pas un temps de jeu périmé
-    for f in SYNCED:
-        setattr(fresh, f, getattr(game, f))
-    fresh.save()
+    if not game.dir.exists():  # désinstallé pendant l'écriture : pas de raccourci orphelin
+        steam.remove(appid)
+        raise RuntimeError(f"{game.name} a été désinstallé pendant l'ajout.")
+    library.update_fields(game, steam_shortcut=appid, steam_pending=False)  # ni temps de jeu ni reste périmés
     return appid
 
 
@@ -57,7 +62,8 @@ def flush_pending(root: Path | None = None) -> list[Game]:
     added = []
     for g in pending(root):
         try:
-            push(g)
+            if not push(g, queued=True):
+                continue
         except (OSError, RuntimeError, ValueError):
             continue  # reste en attente
         added.append(g)

@@ -7,7 +7,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from .library import Game
+from .library import Game, update_fields
 
 LIBRARYCACHE = Path.home() / ".local/share/Steam/appcache/librarycache"  # images déjà chargées par Steam
 
@@ -95,10 +95,9 @@ def fetch_hero(game: Game) -> bool:
         return False
     try:
         ok = _download(_urls(game.steam_appid, ["library_hero"], ["library_hero.jpg"]), game.hero)
-    except OSError:
+    except (OSError, ValueError):
         return False
-    game.hero_checked = True
-    game.save()
+    update_fields(game, hero_checked=True)
     return ok
 
 
@@ -112,8 +111,7 @@ def fetch(game: Game) -> bool:
             ok = _download(image_urls(appid), game.cover)
     except (OSError, ValueError):
         return False  # pas de réseau : on réessaiera au prochain lancement
-    game.cover_checked = True
-    game.save()
+    update_fields(game, steam_appid=game.steam_appid, cover_checked=True)
     return ok
 
 
@@ -123,7 +121,7 @@ def fetch_header(game: Game) -> bool:
         return False
     try:
         return _download(header_urls(game.steam_appid), game.header)
-    except OSError:
+    except (OSError, ValueError):
         return False
 
 
@@ -148,15 +146,18 @@ def fetch_logo(game: Game) -> bool:
 
 
 def ensure_art(game: Game) -> None:
-    """Complète les images manquantes (jaquette, illustration, bannière, logo). Ne lève jamais."""
-    try:
-        if not game.cover.exists() and not game.cover_checked:
-            fetch(game)
-        if not game.hero.exists() and not game.hero_checked:
-            fetch_hero(game)
-        if not game.header.exists():
-            fetch_header(game)
-        if not game.logo.exists():
-            fetch_logo(game)
-    except (OSError, ValueError):
-        pass
+    """Complète les images manquantes (jaquette, illustration, bannière, logo). Ne lève jamais.
+
+    Chaque étape est tentée seule : un échec n'empêche pas les suivantes."""
+    steps = [
+        (lambda: not game.cover.exists() and not game.cover_checked, fetch),
+        (lambda: not game.hero.exists() and not game.hero_checked, fetch_hero),
+        (lambda: not game.header.exists(), fetch_header),
+        (lambda: not game.logo.exists(), fetch_logo),
+    ]
+    for needed, step in steps:
+        try:
+            if needed():
+                step(game)
+        except (OSError, ValueError):
+            pass
