@@ -39,7 +39,7 @@ Facultatif : `mangohud` et `gamescope` pour les réglages correspondants, `notif
    - **Installation automatique** (activée par défaut) : l'installateur tourne sans fenêtre, avec ses options par défaut, en général tout le jeu et ses DLC. La carte affiche la quantité de données écrites et le débit. Désactive l'option pour choisir toi-même les composants (langue, DLC facultatifs) dans l'installateur Windows, en gardant le dossier proposé (`C:\Games\<nom>`).
    - **Supprimer l'installateur à la fin** (désactivée par défaut) : le `setup.exe` et ses archives sont supprimés dès que le jeu est prêt.
    - **Ajouter à Steam** (activée par défaut) : à la fin de l'installation, le jeu est ajouté à Steam avec sa jaquette et ses illustrations (voir plus bas).
-4. À la fin, tu reçois une **notification**. Si un `.exe` ressort nettement, il est retenu tout seul et le jeu est prêt. Sinon, l'appli te propose les candidats.
+4. À la fin, tu vois un **message dans la fenêtre**. Si un `.exe` ressort nettement, il est retenu tout seul et le jeu est prêt. Sinon, l'appli te propose les candidats.
    La **musique de l'installateur est coupée**, fréquente dans les repacks, il **ne peut pas ouvrir son site web**, et la vérification QuickSFV et DirectX ne se lancent pas à la fin.
 5. Si l'installation automatique ne donne rien, la carte passe en **Échec**. *Journal d'installation* donne le détail, et **Réessayer avec la fenêtre** relance l'installateur normalement.
 6. Le jeu apparaît en carte. Lance-le avec **Jouer**, par un double-clic sur la jaquette, depuis le menu du bureau, ou depuis Steam.
@@ -48,7 +48,7 @@ Facultatif : `mangohud` et `gamescope` pour les réglages correspondants, `notif
 
 - **Jaquette** : l'appli cherche le nom du jeu sur la boutique Steam (seul le nom est envoyé) et garde l'image dans `cover.jpg`. Sans correspondance, la carte affiche un dégradé avec l'icône du `.exe`. Pour changer la jaquette, remplace `cover.jpg` par n'importe quelle image verticale.
 - **Temps de jeu** et date de dernière partie, comptés quelle que soit la façon de lancer le jeu (appli, menu ou Steam).
-- **Badges** : *Installation*, avec une barre de progression ; *À configurer*, quand le `.exe` reste à choisir ; *Échec*, quand l'installation automatique n'a rien installé ; *En cours*, avec un bouton Arrêter.
+- **Badges** : *Installation*, avec une barre de progression ; *À configurer*, quand le `.exe` reste à choisir ; *Échec*, quand l'installation automatique n'a rien installé ; *En attente de Steam*, quand le jeu sera ajouté à la fermeture de Steam ; *En cours*, avec un bouton Arrêter.
 - **Recherche** par nom, avec le champ en haut de la fenêtre.
 
 ### Menu « ⋮ » de chaque jeu
@@ -81,11 +81,12 @@ Les réglages sont pris en compte au lancement suivant et notés en tête de `la
 
 ### Steam
 
-« Ajouter à Steam » écrit le raccourci dans `userdata/<compte>/config/shortcuts.vdf` et envoie dans `config/grid/` la jaquette, le bandeau, l'illustration et le logo. Le jeu est aussi rangé dans une collection « FatMan », et sa dernière partie est renseignée. Une copie du fichier d'origine est gardée une fois, sous le nom `shortcuts.vdf.fatman-bak`.
+« Ajouter à Steam » écrit le raccourci dans `userdata/<compte>/config/shortcuts.vdf` et envoie dans `config/grid/` la jaquette, le bandeau, l'illustration et le logo. Le jeu est aussi rangé dans une collection « FatMan » (si ta version de Steam la prend en charge), et sa dernière partie est renseignée. Une copie du fichier d'origine est gardée une fois, sous le nom `shortcuts.vdf.fatman-bak`.
 
 Steam réécrit `shortcuts.vdf` quand il se ferme : l'appli n'écrit donc que Steam fermé.
 
-- **Automatique** : avec l'option « Ajouter à Steam », le jeu est ajouté dès qu'il est prêt si Steam est fermé. Si Steam est ouvert, la carte affiche **En attente de Steam**, et le jeu est ajouté dès que tu fermes Steam (dans les 3 secondes). Le bouton **Redémarrer Steam** de la notification ferme Steam, ajoute le jeu et relance Steam. Rien n'est jamais fermé sans ton clic. **Annuler l'ajout à Steam** (menu ⋮) abandonne l'attente.
+- **Automatique** : avec l'option « Ajouter à Steam », le jeu est ajouté dès qu'il est prêt si Steam est fermé. Si Steam est ouvert, la carte affiche **En attente de Steam**, et le jeu est ajouté dès que tu fermes Steam (dans les 3 secondes) tant que FatMan est ouvert, sinon au prochain lancement de FatMan. Le bouton **Redémarrer Steam** du message ferme Steam, ajoute le jeu et relance Steam. Rien n'est jamais fermé sans ton clic. **Annuler l'ajout à Steam** (menu ⋮) abandonne l'attente.
+- **Manuel** : « Ajouter à Steam », « Retirer de Steam » et « Mettre à jour dans Steam » demandent de redémarrer Steam s'il est ouvert.
 - **Mise à jour** : « Mettre à jour dans Steam » (menu ⋮) renvoie un jeu ; le menu en haut à droite propose « Mettre à jour tous les jeux dans Steam ».
 - **Temps de jeu** : Steam ne le voit pas pour ces raccourcis, car le jeu passe par l'appli. FatMan le compte et l'affiche sur la carte.
 

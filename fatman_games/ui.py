@@ -213,7 +213,7 @@ class Window(Adw.ApplicationWindow):
         GLib.timeout_add_seconds(3, self._poll_running)
         GLib.timeout_add_seconds(2, self._poll_progress)
         self.refresh()
-        self._steam_sync(prompt=False)
+        self._steam_sync(prompt=True)  # file d'attente d'une session précédente, Steam peut être ouvert
 
     # ---------------------------------------------------------------- liste
 
@@ -753,13 +753,14 @@ class Window(Adw.ApplicationWindow):
         desktop.write_entry(g)
         self.refresh()
         self.toast(f"{g.name} est prêt : bouton « Jouer », ou cherche-le dans le menu K.")
+        if g.auto_steam and not g.steam_shortcut:
+            g.steam_pending = True
+            g.auto_steam = False  # demande consommée, même si FatMan a été fermé entre-temps
+            g.save()
+            self.refresh()
+            self._steam_sync(prompt=True)
         if g.slug in self.fresh:
             self.fresh.discard(g.slug)
-            if g.auto_steam and not g.steam_shortcut:
-                g.steam_pending = True
-                g.save()
-                self.refresh()
-                self._steam_sync(prompt=True)
             if g.delete_installer:
                 self._delete_repack(g.slug, after_install=True)
 
@@ -1079,6 +1080,8 @@ class Window(Adw.ApplicationWindow):
             self._steam_dismiss_offer()
             self.toast(f"{added[0].name} ajouté à Steam." if len(added) == 1
                        else f"{len(added)} jeux ajoutés à Steam.")
+        elif steamsync.pending() and not steam.is_running():
+            self.toast("Steam : l'ajout a échoué, nouvel essai à la prochaine fermeture de Steam.")
         self.refresh()
         return False
 
@@ -1095,6 +1098,9 @@ class Window(Adw.ApplicationWindow):
 
         def restart(*_):
             self.steam_toast = None
+            if self.steam_syncing:
+                self.toast("Steam est en cours de mise à jour, réessaie dans un instant.")
+                return
             self._with_steam_closed("Ajouter les jeux en attente à ta bibliothèque Steam.",
                                     steamsync.flush_pending, self._steam_synced, ask=False)
         toast.connect("button-clicked", restart)
