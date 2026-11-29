@@ -22,6 +22,10 @@ def _protected() -> set[Path]:
     out = {home / n for n in names} | {Path("/"), Path("/mnt"), Path("/var/mnt")}
     games = config.games_dir()
     out |= {games, *games.parents}
+    watch = config.load().get("watch_dir")
+    if watch:   # dossier surveillé choisi par l'utilisateur : jamais supprimé en bloc
+        w = Path(watch)
+        out |= {w, *w.parents}
     return {p.resolve() for p in out if p.exists()} | out
 
 

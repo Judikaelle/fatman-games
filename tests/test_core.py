@@ -132,6 +132,15 @@ class RepackTests(unittest.TestCase):
                 repack._protected = old
             self.assertEqual(got, [d / "setup.exe", d / "fg-01.bin"])
 
+    def test_custom_watch_dir_is_protected(self):
+        d = self.root / "mes-dl"
+        for f in ("setup.exe", "fg-01.bin", "autre-jeu/data.bin"):
+            make_file(d / f, 10)
+        cfg = json.loads(config.CONFIG_FILE.read_text())
+        cfg["watch_dir"] = str(d)
+        config.CONFIG_FILE.write_text(json.dumps(cfg))
+        self.assertEqual(repack.targets(d / "setup.exe"), [d / "setup.exe", d / "fg-01.bin"])
+
     def test_not_a_repack_folder(self):
         d = self.root / "dl/Tools"
         make_file(d / "setup.exe", 10)
@@ -960,6 +969,14 @@ class AutoSaveTests(unittest.TestCase):
                          time.mktime(time.strptime("20261129-110000", "%Y%m%d-%H%M%S")))
         with self.assertRaises(ValueError):
             saves.taken_at(g.slug, self.tmp / "autre.tar.gz")
+
+    def test_failed_backup_leaves_no_tmp(self):
+        g = library.create("Jeu", "/x/setup.exe", self.root)
+        make_file(g.prefix / "drive_c/users/steamuser/Documents/a.sav", 10)
+        with self.mock.patch.object(saves.tarfile.TarFile, "add", side_effect=OSError("disque plein")):
+            with self.assertRaises(OSError):
+                saves.backup(g, auto=True)
+        self.assertEqual(list(saves.backup_dir().glob("*.tmp")), [])
 
     def test_prune_auto_spares_manual_and_other_games(self):
         d = saves.backup_dir()

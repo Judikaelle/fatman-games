@@ -204,7 +204,9 @@ def _content(win, page, g: library.Game) -> Gtk.Widget:
     col.append(_header(win, page, g))
     col.append(_facts(g))
     col.append(_activity_group(win, g))
-    col.append(_steam_group(g))
+    queued = g.status == library.QUEUED   # pas encore d'exe ni d'installation : rien à régler ici
+    if not queued:
+        col.append(_steam_group(g))
     col.append(_saves_group(win, g))
     for title, rows in [
         ("Réglages", [_row(g, "Réglages du jeu…", "settings",
@@ -214,9 +216,9 @@ def _content(win, page, g: library.Game) -> Gtk.Widget:
             _row(g, "Ouvrir le dossier", "open-dir"),
             _row(g, "Journal d'installation", "install-log"),
             _row(g, "Journal du dernier lancement", "run-log"),
-            _row(g, "Changer le .exe…", "change-exe"),
+            *([] if queued else [_row(g, "Changer le .exe…", "change-exe")]),
             _row(g, "Forcer l'arrêt", "stop"),
-            _row(g, "Supprimer l'installateur…", "delete-repack"),
+            *([] if queued else [_row(g, "Supprimer l'installateur…", "delete-repack")]),
             _row(g, "Désinstaller…", "uninstall", css="error"),
         ]),
     ]:

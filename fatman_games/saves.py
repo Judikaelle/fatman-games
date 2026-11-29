@@ -47,9 +47,13 @@ def backup(game: Game, auto: bool = False) -> Path | None:
     out.mkdir(parents=True, exist_ok=True)
     dest = out / f"{game.slug}-{time.strftime(_STAMP)}{'-auto' if auto else ''}.tar.gz"
     tmp = dest.with_suffix(".tmp")
-    with tarfile.open(tmp, "w:gz") as tar:
-        tar.add(src, arcname="steamuser", filter=_filter)
-    tmp.replace(dest)
+    try:
+        with tarfile.open(tmp, "w:gz") as tar:
+            tar.add(src, arcname="steamuser", filter=_filter)
+        tmp.replace(dest)
+    except BaseException:   # disque plein, etc. : pas de .tmp qui s'accumule
+        tmp.unlink(missing_ok=True)
+        raise
     return dest
 
 

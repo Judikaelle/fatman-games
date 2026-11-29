@@ -51,7 +51,7 @@ Dans **Préférences > Bibliothèque**, tu peux choisir un dossier à surveiller
 ### File d'installation et espace disque
 
 - **File d'installation** : un seul installateur tourne à la fois. Si tu en ajoutes un autre pendant une installation, il attend dans la file et la carte affiche son rang (« 2ᵉ dans la file »). Le menu « ⋮ » de la carte propose **Installer maintenant** (passer en tête de la file) et **Retirer de la file**. La file est gardée sur le disque : si tu fermes l'appli, elle reprend au lancement suivant. Si l'installateur d'un jeu en attente a disparu entre-temps, le jeu passe en **Échec** (« Installateur introuvable »).
-- **Espace disque** : la fenêtre d'installation affiche l'espace libre sur le disque des jeux et prévient (sans jamais bloquer) quand il risque d'être juste : moins de 2,5 fois la taille de l'installateur. Le bas de la bibliothèque indique l'espace pris par les jeux et l'espace libre. La taille d'un jeu est mesurée à l'ouverture de sa page et notée dans ses informations (« … sur le disque »).
+- **Espace disque** : la fenêtre d'installation affiche l'espace libre sur le disque des jeux et prévient (sans jamais bloquer) quand il risque d'être juste : moins de 2,5 fois la taille de l'installateur. Le bas de la bibliothèque indique l'espace pris par les jeux et l'espace libre. La taille d'un jeu est mesurée à l'ouverture de sa page et après chaque installation (elle apparaît aussi dans l'infobulle de la carte), et notée dans ses informations (« … sur le disque »).
 
 ### Statistiques
 
@@ -61,10 +61,10 @@ Chaque partie est notée dans `sessions.jsonl`, dans le dossier du jeu, quelle q
 
 ### Les cartes
 
-- **Page du jeu** : un clic sur la jaquette (ou Entrée / Espace sur une carte sélectionnée au clavier) ouvre la page du jeu. Un double-clic ne lance plus le jeu : utilise **Jouer**. Retour à la bibliothèque avec la flèche en haut à gauche, la touche Échap, ou le bouton précédent de la souris.
+- **Page du jeu** : un clic sur la jaquette (ou Espace sur une carte sélectionnée au clavier) ouvre la page du jeu ; Entrée lance le jeu (et ouvre sa page s'il n'est pas prêt). Un double-clic ne lance plus le jeu : utilise **Jouer**. Retour à la bibliothèque avec la flèche en haut à gauche, la touche Échap, ou le bouton précédent de la souris.
 - **Jaquette** : l'appli cherche le nom du jeu sur la boutique Steam (seul le nom est envoyé) et garde l'image dans `cover.jpg`. Sans correspondance, la carte affiche un dégradé avec l'icône du `.exe`. Pour la changer, ouvre la page du jeu et choisis **Changer la jaquette…** : un résultat de la recherche Steam, ou une image de ton disque (PNG, JPEG ou WebP). **Revenir à l'automatique** remet la jaquette trouvée automatiquement ; sans correspondance sur Steam, la carte reprend le dégradé, et hors ligne ta jaquette reste en place. Pas besoin de remplacer `cover.jpg` à la main. Si le jeu est dans Steam, la nouvelle jaquette y est renvoyée.
 - **Temps de jeu** et date de dernière partie, comptés quelle que soit la façon de lancer le jeu (appli, menu ou Steam).
-- **Badges** : *Installation*, avec une barre de progression ; *À configurer*, quand le `.exe` reste à choisir ; *Échec*, quand l'installation automatique n'a rien installé ; *En attente de Steam*, quand le jeu sera ajouté à la fermeture de Steam ; *En cours*, avec un bouton Arrêter.
+- **Badges** : *Installation*, avec une barre de progression ; *À configurer*, quand le `.exe` reste à choisir ; *En attente*, avec son rang dans la file d'installation ; *Échec*, quand l'installation automatique n'a rien installé, ou quand l'installateur est introuvable ou n'a pas pu démarrer ; *En attente de Steam*, quand le jeu sera ajouté à la fermeture de Steam ; *En cours*, avec un bouton Arrêter.
 - **Recherche** par nom, avec le champ en haut de la fenêtre.
 - **Tri et filtres** : le bouton à côté du compteur « Bibliothèque » trie les jeux par dernière partie, nom, temps de jeu ou date d'installation, et peut n'afficher que les jeux jamais lancés ou ceux à configurer ou en échec. Ton choix est retenu.
 

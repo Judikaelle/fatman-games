@@ -72,7 +72,7 @@ def _top_rows(data: dict, scale: int) -> Adw.PreferencesGroup:
     grp = Adw.PreferencesGroup(title="Les plus joués (30 jours)")
     best = data["top"][0][1] if data["top"] else 0
     for g, sec in data["top"]:
-        row = Adw.ActionRow(title=g.name)
+        row = Adw.ActionRow(title=GLib.markup_escape_text(g.name))
         tex = _cover_texture(g.cover, scale) if g.cover.exists() else None
         if tex:
             pic = Gtk.Picture(paintable=tex, can_shrink=True, content_fit=Gtk.ContentFit.COVER,

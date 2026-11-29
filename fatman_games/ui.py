@@ -175,6 +175,7 @@ class Window(Adw.ApplicationWindow):
         header.pack_start(add)
         self.search = Gtk.SearchEntry(placeholder_text="Rechercher un jeu", width_chars=28)
         self.search.connect("search-changed", self._on_search)
+        self.search.connect("stop-search", lambda e: e.set_text(""))
         header.set_title_widget(self.search)
         refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Actualiser")
         refresh.connect("clicked", lambda *_: self.refresh())
@@ -484,12 +485,16 @@ class Window(Adw.ApplicationWindow):
             if not fresh:
                 return
             try:
-                disk.measure(fresh)
+                size = repack.size([fresh.dir])
             except OSError:
                 return
-            GLib.idle_add(done)
+            GLib.idle_add(done, fresh, size)
 
-        def done():
+        def done(fresh, size):
+            # Écriture sur le fil principal : pas de game.json ressuscité dans un dossier en cours
+            # de désinstallation (ou déjà supprimé).
+            if slug not in self.busy and fresh.dir.is_dir():
+                library.update_fields(fresh, disk_size=size)
             self._refresh_detail()
             self._update_disk_footer(library.all_games(config.games_dir()))
             return False
