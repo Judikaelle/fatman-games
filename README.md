@@ -128,6 +128,23 @@ Une sauvegarde est faite automatiquement avant chaque désinstallation, sauf si 
 
 Les réglages généraux se changent dans **Préférences** (menu ☰ en haut à droite, ou `Ctrl+,`) : dossier des jeux, Proton par défaut et options d'installation. Ils sont enregistrés à chaque changement.
 
+Le bouton de tri à côté du compteur (« Bibliothèque ») permet de trier les jeux (dernière partie, nom, temps de jeu, date d'installation) et de n'afficher que les jeux jamais lancés ou ceux à configurer ou en échec. Ton choix est retenu.
+
+### Raccourcis clavier
+
+| Touche | Action |
+|---|---|
+| `Ctrl+F`, ou taper directement | Rechercher |
+| `Échap` | Vider la recherche, ou revenir à la bibliothèque |
+| `Entrée` sur une carte | Jouer |
+| `Espace` sur une carte | Ouvrir la page du jeu |
+| `Ctrl+O` | Installer un jeu |
+| `Ctrl+,` | Préférences |
+| `F5` | Actualiser |
+| `Ctrl+Q` | Quitter |
+
+Les flèches déplacent le focus dans la grille.
+
 Le fichier `~/.config/fatman-games/config.json` reste possible à la main. Il est facultatif :
 
 ```json

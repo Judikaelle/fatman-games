@@ -19,6 +19,10 @@ NEEDS_EXE = "needs_exe"
 READY = "ready"
 FAILED = "failed"         # installation automatique sans résultat
 
+SORTS = {"recent": "Dernière partie", "name": "Nom", "playtime": "Temps de jeu",
+         "installed": "Date d'installation"}
+FILTERS = {"all": "Tous", "never": "Jamais lancés", "todo": "À configurer ou en échec"}
+
 
 @dataclass
 class Game:
@@ -116,6 +120,26 @@ def all_games(root: Path | None = None) -> list[Game]:
     games = [g for d in root.iterdir() if d.is_dir() and (g := _load(d))]
     games.sort(key=lambda g: (-(g.last_played or 0), g.name.lower()))
     return games
+
+
+def sort_games(games: list[Game], key: str) -> list[Game]:
+    """Trie les jeux : une clé inconnue revient à « recent » (dernière partie)."""
+    if key == "name":
+        return sorted(games, key=lambda g: g.name.lower())
+    if key == "playtime":
+        return sorted(games, key=lambda g: (-g.playtime, g.name.lower()))
+    if key == "installed":
+        return sorted(games, key=lambda g: (-g.installed_at, g.name.lower()))
+    return sorted(games, key=lambda g: (-(g.last_played or 0), g.name.lower()))
+
+
+def matches(game: Game, flt: str) -> bool:
+    """Le jeu passe-t-il ce filtre ? Un filtre inconnu revient à « all »."""
+    if flt == "never":
+        return game.status == READY and not game.last_played
+    if flt == "todo":
+        return game.status in (INSTALLING, NEEDS_EXE, FAILED)
+    return True
 
 
 def get(slug: str, root: Path | None = None) -> Game | None:

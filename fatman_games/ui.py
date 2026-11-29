@@ -210,6 +210,11 @@ class Window(Adw.ApplicationWindow):
         self.section.append(Gtk.Label(label="Bibliothèque", xalign=0, css_classes=["section-title"]))
         self.count = Gtk.Label(xalign=0, css_classes=["section-count"])
         self.section.append(self.count)
+        cfg = config.load()
+        self.sort_key = cfg["sort"] if cfg["sort"] in library.SORTS else "recent"
+        self.filter_key = cfg["filter"] if cfg["filter"] in library.FILTERS else "all"
+        self.section.append(Gtk.MenuButton(icon_name="view-sort-descending-symbolic", menu_model=self._sort_menu(),
+                                           tooltip_text="Trier et filtrer", css_classes=["flat"]))
         lib = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["library"])
         lib.append(self.hero_slot)
         lib.append(self.section)
@@ -220,6 +225,8 @@ class Window(Adw.ApplicationWindow):
         view.set_content(self.stack)
         self.nav = Adw.NavigationView()
         self.nav.add(Adw.NavigationPage(title=APP_NAME, tag="library", child=view))
+        # Taper au clavier sur la bibliothèque remplit la recherche.
+        self.search.set_key_capture_widget(view)
         self.nav.connect("popped", self._on_popped)
         self.toasts.set_child(self.nav)
         self.set_content(self.toasts)
@@ -251,6 +258,16 @@ class Window(Adw.ApplicationWindow):
         stats_act.connect("activate", lambda *_: self.show_stats())
         self.add_action(stats_act)
 
+        for name, value, cb in [("sort", self.sort_key, self._set_sort), ("filter", self.filter_key, self._set_filter)]:
+            act = Gio.SimpleAction.new_stateful(name, GLib.VariantType.new("s"), GLib.Variant("s", value))
+            act.connect("activate", lambda a, p, cb=cb: cb(a, p.get_string()))
+            self.add_action(act)
+        for name, cb in [("search", lambda: self.search.grab_focus()), ("install", self._pick_installer),
+                         ("refresh", self.refresh)]:
+            act = Gio.SimpleAction.new(name, None)
+            act.connect("activate", lambda a, p, cb=cb: cb())
+            self.add_action(act)
+
         self._last_minute = int(time.time() // 60)
         GLib.timeout_add_seconds(3, self._poll_running)
         GLib.timeout_add_seconds(2, self._poll_progress)
@@ -262,9 +279,51 @@ class Window(Adw.ApplicationWindow):
     def toast(self, text: str) -> None:
         self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(text), timeout=5))
 
+    def _sort_menu(self) -> Gio.Menu:
+        menu = Gio.Menu()
+        for title, action, options in [("Trier par", "win.sort", library.SORTS),
+                                       ("Afficher", "win.filter", library.FILTERS)]:
+            section = Gio.Menu()
+            for key, label in options.items():
+                item = Gio.MenuItem.new(label, None)
+                item.set_action_and_target_value(action, GLib.Variant("s", key))
+                section.append_item(item)
+            menu.append_section(title, section)
+        return menu
+
+    def _set_sort(self, action, key: str) -> None:
+        action.set_state(GLib.Variant("s", key))
+        self.sort_key = key
+        config.set_value("sort", key)
+        self.refresh()
+
+    def _set_filter(self, action, key: str) -> None:
+        action.set_state(GLib.Variant("s", key))
+        self.filter_key = key
+        config.set_value("filter", key)
+        self.refresh()
+
     def _filter(self, child) -> bool:
+        """Recherche et filtre d'affichage, combinés."""
         q = self.search.get_text().strip().lower()
-        return not q or q in getattr(child, "game_name", "").lower()
+        if q and q not in getattr(child, "game_name", "").lower():
+            return False
+        game = getattr(child, "game", None)
+        return game is None or library.matches(game, self.filter_key)
+
+    def _on_card_key(self, _ctl, keyval, _keycode, _state, child) -> bool:
+        """Entrée : jouer (si le jeu est prêt et arrêté), sinon sa page. Espace : sa page."""
+        slug = child.game_slug
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            if child.game.status == library.READY and slug not in self.running:
+                self.activate_action("win.play", GLib.Variant("s", slug))
+            else:
+                self.show_detail(slug)
+            return True
+        if keyval == Gdk.KEY_space:
+            self.show_detail(slug)
+            return True
+        return False
 
     def refresh(self) -> None:
         self.grid.remove_all()
@@ -276,11 +335,15 @@ class Window(Adw.ApplicationWindow):
             if self.detail_slug:
                 self.nav.pop_to_tag("library")
             return
-        games = library.all_games(root)
+        games = library.sort_games(library.all_games(root), self.sort_key)
         for g in games:
             child = Gtk.FlowBoxChild(child=self._card(g))
             child.game_name = g.name
             child.game_slug = g.slug
+            child.game = g
+            keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+            keys.connect("key-pressed", self._on_card_key, child)
+            child.add_controller(keys)
             self.grid.append(child)
         # Largeur naturelle = autant de cartes que de jeux : la grille reste serrée.
         self.grid.set_max_children_per_line(max(2, min(12, len(games))))
@@ -334,17 +397,18 @@ class Window(Adw.ApplicationWindow):
         self._update_count()
 
     def _update_count(self) -> None:
-        q = self.search.get_text().strip().lower()
-        names = []
+        q = self.search.get_text().strip()
+        n = 0
         child = self.grid.get_first_child()
         while child:
-            names.append(getattr(child, "game_name", ""))
+            n += self._filter(child)
             child = child.get_next_sibling()
         if q:
-            n = sum(1 for name in names if q in name.lower())
             self.count.set_label("aucun résultat" if n == 0 else f"{n} résultat" + ("s" if n > 1 else ""))
+        elif n == 0 and self.filter_key != "all":
+            self.count.set_label("aucun jeu")
         else:
-            self.count.set_label(f"{len(names)} jeu" + ("x" if len(names) > 1 else ""))
+            self.count.set_label(f"{n} jeu" + ("x" if n > 1 else ""))
 
     def _hero_game(self, games):
         ready = [g for g in games if g.status == library.READY]
@@ -1431,6 +1495,13 @@ class App(Adw.Application):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_OPEN)
         self.win = None
         self.set_accels_for_action("win.preferences", ["<Control>comma"])
+        self.set_accels_for_action("win.search", ["<Control>f"])
+        self.set_accels_for_action("win.install", ["<Control>o"])
+        self.set_accels_for_action("win.refresh", ["F5"])
+        self.set_accels_for_action("app.quit", ["<Control>q"])
+        quit_act = Gio.SimpleAction.new("quit", None)
+        quit_act.connect("activate", lambda *_: self.quit())
+        self.add_action(quit_act)
 
     def _window(self) -> Window:
         if not self.win:

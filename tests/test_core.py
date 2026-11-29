@@ -1048,5 +1048,37 @@ class AutoSaveTests(unittest.TestCase):
         self.assertIn("disque plein", log)
 
 
+class SortFilterTests(unittest.TestCase):
+    def _games(self):
+        a = library.Game("a", "banane", status=library.READY, playtime=10, installed_at=300, last_played=0)
+        b = library.Game("b", "Cerise", status=library.READY, playtime=300, installed_at=100, last_played=50)
+        c = library.Game("c", "abricot", status=library.READY, playtime=100, installed_at=200, last_played=90)
+        return [a, b, c]
+
+    def test_sort_games(self):
+        games = self._games()
+        names = lambda key: [g.slug for g in library.sort_games(games, key)]
+        self.assertEqual(names("recent"), ["c", "b", "a"])
+        self.assertEqual(names("name"), ["c", "a", "b"])
+        self.assertEqual(names("playtime"), ["b", "c", "a"])
+        self.assertEqual(names("installed"), ["a", "c", "b"])
+        self.assertEqual(names("inconnu"), ["c", "b", "a"])
+
+    def test_filters(self):
+        games = [
+            library.Game("new", "Neuf", status=library.READY),
+            library.Game("old", "Vieux", status=library.READY, last_played=5),
+            library.Game("exe", "Sans exe", status=library.NEEDS_EXE),
+            library.Game("bad", "Raté", status=library.FAILED),
+        ]
+        pick = lambda flt: [g.slug for g in games if library.matches(g, flt)]
+        self.assertEqual(pick("never"), ["new"])
+        self.assertEqual(pick("todo"), ["exe", "bad"])
+        self.assertEqual(len(pick("all")), 4)
+        self.assertEqual(len(pick("inconnu")), 4)
+        self.assertEqual(config.DEFAULTS["sort"], "recent")
+        self.assertEqual(config.DEFAULTS["filter"], "all")
+
+
 if __name__ == "__main__":
     unittest.main()

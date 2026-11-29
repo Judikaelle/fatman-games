@@ -37,6 +37,9 @@ DEFAULTS = {
     # Sauvegarde des saves après chaque partie assez longue ; on garde les N dernières par jeu.
     "auto_backup": True,
     "auto_backup_keep": 5,
+    # Bibliothèque : tri (library.SORTS) et filtre (library.FILTERS) retenus d'une fois sur l'autre.
+    "sort": "recent",
+    "filter": "all",
 }
 
 
