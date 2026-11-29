@@ -44,6 +44,10 @@ Facultatif : `mangohud` et `gamescope` pour les réglages correspondants, `notif
 5. Si l'installation automatique ne donne rien, la carte passe en **Échec**. *Journal d'installation* donne le détail, et **Réessayer avec la fenêtre** relance l'installateur normalement.
 6. Le jeu apparaît en carte. Lance-le avec **Jouer** (sur la carte ou sur sa page), depuis le menu du bureau, ou depuis Steam.
 
+### Dossier de téléchargements surveillé
+
+Dans **Préférences > Bibliothèque**, tu peux choisir un dossier à surveiller (désactivé par défaut). Mets-y le dossier de téléchargement de qBittorrent ou de ton navigateur : quand un installateur y est téléchargé en entier (le fichier ne grossit plus et aucun `.!qB`, `.part` ni `.crdownload` n'est à côté), il apparaît dans la section **À installer** en haut de la bibliothèque, avec une notification. **Installer** ouvre la fenêtre d'installation, **Ignorer** le retire de la liste. FatMan ne télécharge rien lui-même, et il ne regarde le dossier (deux niveaux de profondeur, toutes les 30 secondes) que quand il est ouvert.
+
 ### Les cartes
 
 - **Page du jeu** : un clic sur la jaquette (ou Entrée / Espace sur une carte sélectionnée au clavier) ouvre la page du jeu. Un double-clic ne lance plus le jeu : utilise **Jouer**. Retour à la bibliothèque avec la flèche en haut à gauche, la touche Échap, ou le bouton précédent de la souris.

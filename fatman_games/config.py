@@ -40,6 +40,8 @@ DEFAULTS = {
     # Bibliothèque : tri (library.SORTS) et filtre (library.FILTERS) retenus d'une fois sur l'autre.
     "sort": "recent",
     "filter": "all",
+    # Dossier de téléchargements surveillé (installateurs déjà téléchargés par un autre outil) ; vide = désactivé.
+    "watch_dir": "",
 }
 
 

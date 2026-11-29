@@ -49,6 +49,43 @@ def _library_group(win, cfg: dict) -> Adw.PreferencesGroup:
         dlg.select_folder(win, None, chosen)
 
     btn.connect("clicked", choose)
+
+    # Dossier où un autre outil (qBittorrent, navigateur…) dépose les installateurs.
+    wrow = Adw.ActionRow(title="Dossier de téléchargements surveillé")
+    wrow.set_subtitle_selectable(True)
+    wchoose = Gtk.Button(label="Choisir…", valign=Gtk.Align.CENTER)
+    woff = Gtk.Button(label="Désactiver", valign=Gtk.Align.CENTER)
+    wrow.add_suffix(wchoose)
+    wrow.add_suffix(woff)
+    group.add(wrow)
+
+    def show_watch(path: str) -> None:
+        wrow.set_subtitle(path or "Désactivé")
+        woff.set_visible(bool(path))
+
+    def set_watch(path: str) -> None:
+        config.set_value("watch_dir", path)
+        show_watch(path)
+        win.watch_now()
+
+    def wchosen(dlg, res):
+        try:
+            folder = dlg.select_folder_finish(res)
+        except Exception:  # annulé
+            return
+        if folder.get_path():
+            set_watch(folder.get_path())
+
+    def wchoose_cb(*_):
+        dlg = Gtk.FileDialog(title="Dossier de téléchargements surveillé")
+        current = config.load().get("watch_dir", "")
+        if current and Path(current).is_dir():
+            dlg.set_initial_folder(Gio.File.new_for_path(current))
+        dlg.select_folder(win, None, wchosen)
+
+    wchoose.connect("clicked", wchoose_cb)
+    woff.connect("clicked", lambda *_: set_watch(""))
+    show_watch(cfg.get("watch_dir", ""))
     return group
 
 

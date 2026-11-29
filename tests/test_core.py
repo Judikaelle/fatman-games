@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fatman_games import config, disk, installqueue, library, proton, repack, saves, stats  # noqa: E402
+from fatman_games import config, disk, installqueue, library, proton, repack, saves, stats, watch  # noqa: E402
 from fatman_games.detect import (Candidate, dll_overrides, clean_name, find_executables, guess_name,  # noqa: E402
                                  installer_kind, obvious_exe, slugify)
 
@@ -1178,6 +1178,62 @@ class QueueTests(unittest.TestCase):
     def test_position_label(self):
         self.assertEqual(installqueue.position_label(1), "1ᵉʳ dans la file")
         self.assertEqual(installqueue.position_label(2), "2ᵉ dans la file")
+
+
+class WatchTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.dir = self.tmp / "dl"
+        self.dir.mkdir()
+        self.seen = self.tmp / "seen.json"
+
+    def _file(self, rel, size=100):
+        p = self.dir / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"x" * size)
+        return p
+
+    def test_watch_two_levels_only(self):
+        a = self._file("a/setup.exe")
+        root = self._file("setup.exe")
+        self._file("a/b/setup.exe")
+        self.assertEqual(sorted(watch.installers(self.dir)), sorted([a, root]))
+
+    def test_watch_ignores_unrelated_exe(self):
+        self._file("a/readme.exe")
+        self.assertEqual(watch.installers(self.dir), [])
+
+    def test_watch_waits_for_complete_download(self):
+        p = self._file("a/setup.exe")
+        part = self._file("a/setup-1.bin.!qB", 10)
+        w = watch.Watcher(self.seen)
+        self.assertEqual(w.scan(self.dir, set()), [])
+        self.assertEqual(w.scan(self.dir, set()), [])
+        part.unlink()
+        self.assertEqual(w.scan(self.dir, set()), [p])
+        p.write_bytes(b"x" * 200)
+        self.assertEqual(w.scan(self.dir, set()), [])
+
+    def test_watch_skips_used_and_ignored(self):
+        p = self._file("a/setup.exe")
+        w = watch.Watcher(self.seen)
+        w.scan(self.dir, set())
+        self.assertEqual(w.scan(self.dir, {str(p.resolve())}), [])
+        self.assertEqual(w.scan(self.dir, set()), [p])
+        w.ignore(p)
+        w2 = watch.Watcher(self.seen)
+        w2.scan(self.dir, set())
+        self.assertEqual(w2.scan(self.dir, set()), [])
+
+    def test_seen_file_corrupt(self):
+        self.seen.write_text("{")
+        w = watch.Watcher(self.seen)
+        self.assertFalse(w.notified(self.dir / "setup.exe"))
+        p = self._file("setup.exe")
+        w.mark_notified(p)
+        self.assertTrue(watch.Watcher(self.seen).notified(p))
 
 
 if __name__ == "__main__":
