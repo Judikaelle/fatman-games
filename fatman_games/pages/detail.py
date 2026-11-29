@@ -1,0 +1,199 @@
+"""Page de détail d'un jeu : en-tête, informations, Steam, saves, réglages et actions avancées.
+
+Ne dépend pas de ui.py au chargement (import circulaire) : les aides d'image sont importées
+à l'intérieur des fonctions, les actions passent par les `win.*` déjà enregistrées.
+"""
+
+import time
+from pathlib import Path
+
+from gi.repository import Adw, GLib, Gtk
+
+from .. import config, library, saves, timefmt
+from ..detect import human_size
+
+HERO_H = 260
+MAX_SAVES = 5
+
+
+def _target(g: library.Game) -> GLib.Variant:
+    return GLib.Variant("s", g.slug)
+
+
+def _row(g: library.Game, title: str, action: str, subtitle: str = "", icon: str = "go-next-symbolic",
+         css: str | None = None) -> Adw.ActionRow:
+    """Ligne cliquable qui déclenche `win.<action>` pour ce jeu."""
+    row = Adw.ActionRow(title=title, subtitle=subtitle, activatable=True)
+    row.set_action_name(f"win.{action}")
+    row.set_action_target_value(_target(g))
+    if icon:
+        row.add_suffix(Gtk.Image(icon_name=icon))
+    if css:
+        row.add_css_class(css)
+    return row
+
+
+def _header(win, g: library.Game) -> Gtk.Widget:
+    from ..ui import _hero_texture   # import tardif : ui.py importe ce module
+    tex = _hero_texture(g, win.get_scale_factor())
+    if tex:
+        base = Gtk.Picture(paintable=tex, can_shrink=True, content_fit=Gtk.ContentFit.COVER,
+                           height_request=HERO_H)
+    else:
+        base = Gtk.Box(css_classes=["cover-fallback"], height_request=HERO_H)
+    overlay = Gtk.Overlay(child=base, css_classes=["hero"], overflow=Gtk.Overflow.HIDDEN)
+    overlay.add_overlay(Gtk.Box(css_classes=["hero-scrim"]))
+    info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, valign=Gtk.Align.END,
+                   halign=Gtk.Align.START, margin_start=32, margin_bottom=28, margin_end=32)
+    if g.logo.exists():
+        logo = Gtk.Picture.new_for_filename(str(g.logo))
+        logo.set_can_shrink(True)
+        logo.set_content_fit(Gtk.ContentFit.CONTAIN)
+        logo.set_halign(Gtk.Align.START)
+        logo.set_size_request(-1, 120)
+        info.append(logo)
+    else:
+        info.append(Gtk.Label(label=g.name, xalign=0, wrap=True, css_classes=["hero-title"]))
+    if g.status == library.READY:
+        running = g.slug in win.running
+        btn = Gtk.Button(action_name="win.stop" if running else "win.play", action_target=_target(g),
+                         halign=Gtk.Align.START, margin_top=6)
+        btn.set_child(Adw.ButtonContent(label="Arrêter" if running else "Jouer",
+                                        icon_name="media-playback-stop-symbolic" if running
+                                        else "media-playback-start-symbolic"))
+        btn.add_css_class("destructive-action" if running else "suggested-action")
+        btn.add_css_class("hero-play")
+        info.append(btn)
+    overlay.add_overlay(info)
+    return overlay
+
+
+def _facts(g: library.Game) -> Gtk.Widget:
+    from ..ui import _date
+    facts = []
+    if g.playtime >= 60:
+        facts.append(f"{timefmt.duration(g.playtime)} de jeu")
+    if g.last_played:
+        facts.append(f"Dernière partie {timefmt.since(g.last_played)}")
+    facts.append(f"Installé le {_date(g.installed_at)}")
+    facts.append(f"Proton : {Path(g.proton).name}" if g.proton
+                 else f"Proton : par défaut ({Path(config.find_proton()).name})")
+    return Gtk.Label(label=" · ".join(facts), xalign=0, wrap=True, css_classes=["dim-label"])
+
+
+def _steam_group(g: library.Game) -> Adw.PreferencesGroup:
+    waiting = g.status == library.READY and g.steam_pending
+    grp = Adw.PreferencesGroup(title="Steam")
+    if waiting:
+        sub = "En attente de Steam"
+    elif g.steam_shortcut:
+        sub = "Dans ta bibliothèque Steam"
+    else:
+        sub = "Pas dans Steam"
+    row = Adw.ActionRow(title="Bibliothèque Steam", subtitle=sub)
+
+    def button(label, action, css=None):
+        b = Gtk.Button(label=label, action_name=f"win.{action}", action_target=_target(g),
+                       valign=Gtk.Align.CENTER)
+        if css:
+            b.add_css_class(css)
+        row.add_suffix(b)
+
+    if waiting:
+        button("Annuler l'ajout", "steam-cancel")
+    elif g.steam_shortcut:
+        button("Mettre à jour", "steam-update")
+        button("Retirer", "steam")
+    else:
+        button("Ajouter", "steam", "suggested-action")
+    grp.add(row)
+    return grp
+
+
+def _archive_label(g: library.Game, p: Path) -> str:
+    try:
+        when = time.strptime(p.name[len(g.slug) + 1:-7], "%Y%m%d-%H%M%S")
+        return time.strftime("%d/%m/%Y à %H:%M", when)
+    except ValueError:
+        return p.name
+
+
+def _confirm_restore(win, g: library.Game, archive: Path) -> None:
+    dlg = Adw.AlertDialog(heading=f"Restaurer les saves de « {g.name} » ?",
+                          body="Les fichiers de la sauvegarde remplacent ceux du jeu. Ferme le jeu avant.")
+    dlg.add_response("cancel", "Annuler")
+    dlg.add_response("restore", "Restaurer")
+    dlg.set_response_appearance("restore", Adw.ResponseAppearance.SUGGESTED)
+    dlg.set_close_response("cancel")
+    dlg.connect("response", lambda _d, resp: resp == "restore" and win.restore_archive(g.slug, archive))
+    dlg.present(win)
+
+
+def _saves_group(win, g: library.Game) -> Adw.PreferencesGroup:
+    grp = Adw.PreferencesGroup(title="Saves")
+    found = saves.backups(g.slug)[:MAX_SAVES]
+    if not found:
+        grp.add(Adw.ActionRow(title="Aucune sauvegarde pour l'instant"))
+    for p in found:
+        try:
+            size = human_size(p.stat().st_size)
+        except OSError:
+            size = ""
+        row = Adw.ActionRow(title=_archive_label(g, p), subtitle=size)
+        b = Gtk.Button(label="Restaurer", valign=Gtk.Align.CENTER)
+        b.connect("clicked", lambda _b, p=p: _confirm_restore(win, g, p))
+        row.add_suffix(b)
+        grp.add(row)
+    grp.add(_row(g, "Sauvegarder maintenant", "backup", icon="document-save-symbolic"))
+    grp.add(_row(g, "Toutes les sauvegardes…", "restore"))
+    return grp
+
+
+def _content(win, g: library.Game) -> Gtk.Widget:
+    col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=18, margin_bottom=32,
+                  margin_start=18, margin_end=18)
+    col.append(_header(win, g))
+    col.append(_facts(g))
+    col.append(_steam_group(g))
+    col.append(_saves_group(win, g))
+    for title, rows in [
+        ("Réglages", [_row(g, "Réglages du jeu…", "settings",
+                           "Arguments, Proton, MangoHud, gamescope, manette")]),
+        ("Jaquette", [_row(g, "Changer la jaquette…", "cover-picker")]),
+        ("Avancé", [
+            _row(g, "Ouvrir le dossier", "open-dir"),
+            _row(g, "Journal d'installation", "install-log"),
+            _row(g, "Journal du dernier lancement", "run-log"),
+            _row(g, "Changer le .exe…", "change-exe"),
+            _row(g, "Forcer l'arrêt", "stop"),
+            _row(g, "Supprimer l'installateur…", "delete-repack"),
+            _row(g, "Désinstaller…", "uninstall", css="error"),
+        ]),
+    ]:
+        grp = Adw.PreferencesGroup(title=title)
+        for r in rows:
+            grp.add(r)
+        col.append(grp)
+    return Adw.Clamp(child=col, maximum_size=720, tightening_threshold=600)
+
+
+def build(win, g: library.Game) -> Adw.NavigationPage:
+    """Page de détail (tag « detail »). Son contenu se refait avec `update`."""
+    view = Adw.ToolbarView()
+    view.add_top_bar(Adw.HeaderBar())
+    scroll = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+    view.set_content(scroll)
+    page = Adw.NavigationPage(title=g.name, tag="detail", child=view)
+    page.scroll = scroll
+    scroll.set_child(_content(win, g))
+    # Bouton « précédent » de la souris.
+    back = Gtk.GestureClick(button=8)
+    back.connect("pressed", lambda *_: win.nav.pop())
+    page.add_controller(back)
+    return page
+
+
+def update(win, page: Adw.NavigationPage, g: library.Game) -> None:
+    """Remplace le contenu sans animation ; la position de défilement est conservée par le ScrolledWindow."""
+    page.set_title(g.name)
+    page.scroll.set_child(_content(win, g))

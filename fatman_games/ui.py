@@ -13,6 +13,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from . import APP_ID, APP_NAME, audio, config, covers, desktop, library, proton, repack, saves, steam, steamsync, timefmt  # noqa: E402
+from .pages import detail  # noqa: E402
 from .detect import find_executables, guess_name, human_size, installer_kind, obvious_exe  # noqa: E402
 
 MAX_CANDIDATES = 15
@@ -139,6 +140,8 @@ class Window(Adw.ApplicationWindow):
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
+        self.detail_slug: str | None = None       # jeu dont la page de détail est affichée
+        self.detail_page = None
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
         header = Adw.HeaderBar()
@@ -171,6 +174,7 @@ class Window(Adw.ApplicationWindow):
                                 valign=Gtk.Align.START, halign=Gtk.Align.START, column_spacing=45, row_spacing=26,
                                 min_children_per_line=2, max_children_per_line=12)
         self.grid.add_css_class("game-grid")
+        self.grid.connect("child-activated", lambda _g, child: self.show_detail(child.game_slug))
         self.grid.set_filter_func(self._filter)
         # Bandeau « Reprendre » (dernier jeu lancé), puis toute la bibliothèque.
         self.hero_slot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -186,7 +190,10 @@ class Window(Adw.ApplicationWindow):
                                                                 tightening_threshold=1280),
                                                 vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER), "list")
         view.set_content(self.stack)
-        self.toasts.set_child(view)
+        self.nav = Adw.NavigationView()
+        self.nav.add(Adw.NavigationPage(title=APP_NAME, tag="library", child=view))
+        self.nav.connect("popped", self._on_popped)
+        self.toasts.set_child(self.nav)
         self.set_content(self.toasts)
 
         drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
@@ -200,6 +207,7 @@ class Window(Adw.ApplicationWindow):
             ("delete-repack", self._delete_repack), ("settings", self._settings),
             ("steam", self._steam_toggle), ("steam-update", self._steam_update),
             ("steam-cancel", self._steam_cancel), ("retry-install", self._retry_install), ("backup", self._backup), ("restore", self._restore),
+            ("details", self.show_detail), ("cover-picker", self._cover_picker),
         ]:
             act = Gio.SimpleAction.new(name, GLib.VariantType.new("s"))
             act.connect("activate", lambda a, p, cb=cb: cb(p.get_string()))
@@ -236,6 +244,7 @@ class Window(Adw.ApplicationWindow):
         for g in games:
             child = Gtk.FlowBoxChild(child=self._card(g), focusable=False)
             child.game_name = g.name
+            child.game_slug = g.slug
             self.grid.append(child)
         # Largeur naturelle = autant de cartes que de jeux : la grille reste serrée.
         self.grid.set_max_children_per_line(max(2, min(12, len(games))))
@@ -244,6 +253,34 @@ class Window(Adw.ApplicationWindow):
         self.stack.set_visible_child_name("list" if games else "empty")
         self._fetch_covers([g for g in games if (not g.cover_checked and not g.cover.exists())
                             or (not g.hero_checked and g.steam_appid)])
+        self._refresh_detail()
+
+    # --------------------------------------------------------------- détail
+
+    def show_detail(self, slug: str) -> None:
+        g = library.get(slug)
+        if not g or self.detail_slug == slug:
+            return
+        self.detail_slug = slug
+        self.detail_page = detail.build(self, g)
+        self.nav.push(self.detail_page)
+
+    def _on_popped(self, _nav, _page) -> None:
+        self.detail_slug = None
+        self.detail_page = None
+
+    def _refresh_detail(self) -> None:
+        """Remet à jour la page de détail affichée ; elle disparaît si le jeu n'existe plus."""
+        if not self.detail_slug:
+            return
+        g = library.get(self.detail_slug)
+        if g:
+            detail.update(self, self.detail_page, g)
+        else:
+            self.nav.pop_to_tag("library")
+
+    def _cover_picker(self, slug: str) -> None:
+        pass  # remplacé par le sélecteur de jaquette (tâche suivante)
 
     def _on_search(self, *_):
         self.grid.invalidate_filter()
@@ -385,12 +422,9 @@ class Window(Adw.ApplicationWindow):
         else:
             steam_entries = [("Ajouter à Steam", "steam")]
         sections = [
-            [("Réglages…", "settings"), ("Changer le .exe…", "change-exe"), *steam_entries],
-            [("Sauvegarder les saves", "backup"), ("Restaurer des saves…", "restore")],
-            [("Ouvrir le dossier", "open-dir"), ("Journal d'installation", "install-log"),
-             ("Journal du dernier lancement", "run-log")],
-            [("Forcer l'arrêt", "stop"), ("Supprimer l'installateur…", "delete-repack"),
-             ("Désinstaller…", "uninstall")],
+            [("Réglages…", "settings"), *steam_entries],
+            [("Ouvrir le dossier", "open-dir")],
+            [("Désinstaller…", "uninstall")],
         ]
         for entries in sections:
             sec = Gio.Menu()
@@ -448,7 +482,7 @@ class Window(Adw.ApplicationWindow):
         elif g.status == library.FAILED:
             badge("Échec", "error")
             sub.set_label("Installation automatique échouée")
-            sub.set_tooltip_text("Voir « Journal d'installation » dans le menu ⋮")
+            sub.set_tooltip_text("Voir « Journal d'installation » dans la page du jeu")
             button("Réessayer avec la fenêtre", "retry-install", icon="view-refresh-symbolic")
         elif g.status in (library.INSTALLING, library.NEEDS_EXE):
             badge("À configurer", "warn")
@@ -468,11 +502,10 @@ class Window(Adw.ApplicationWindow):
             # Bouton neutre : l'accent bleu est réservé au bandeau et aux actions à faire.
             button("Jouer", "play", css="card-play", icon="media-playback-start-symbolic")
 
-        # Double-clic sur la jaquette = Jouer
-        if g.status == library.READY and g.slug not in self.running:
-            click = Gtk.GestureClick()
-            click.connect("released", lambda gst, n, x, y: n == 2 and self._play(g.slug))
-            overlay.add_controller(click)
+        # Clic sur la jaquette = page de détail
+        click = Gtk.GestureClick()
+        click.connect("released", lambda gst, n, x, y: n == 1 and self.show_detail(g.slug))
+        overlay.add_controller(click)
         return card
 
     # ---------------------------------------------------------- installation
@@ -1253,17 +1286,21 @@ class Window(Adw.ApplicationWindow):
         dlg.set_close_response("cancel")
 
         def on_response(_d, resp):
-            if resp != "restore":
-                return
-            arc = found[drop.get_selected()]
-            try:
-                saves.restore(g, arc)
-            except (OSError, ValueError) as e:
-                self.toast(f"Restauration impossible : {e}")
-                return
-            self.toast(f"Saves de {g.name} restaurées.")
+            if resp == "restore":
+                self.restore_archive(slug, found[drop.get_selected()])
         dlg.connect("response", on_response)
         dlg.present(self)
+
+    def restore_archive(self, slug: str, archive: Path) -> None:
+        g = library.get(slug)
+        if not g:
+            return
+        try:
+            saves.restore(g, archive)
+        except (OSError, ValueError) as e:
+            self.toast(f"Restauration impossible : {e}")
+            return
+        self.toast(f"Saves de {g.name} restaurées.")
 
     # -------------------------------------------------------- désinstallation
 
@@ -1298,6 +1335,8 @@ class Window(Adw.ApplicationWindow):
                 self.toast("Désinstallation annulée : la sauvegarde des saves a échoué.")
                 return
             self.busy.add(slug)
+            if self.detail_slug == slug:
+                self.nav.pop_to_tag("library")
             self.refresh()
 
             def work():
