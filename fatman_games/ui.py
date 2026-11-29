@@ -197,6 +197,7 @@ class Window(Adw.ApplicationWindow):
             act.connect("activate", lambda a, p, cb=cb: cb(p.get_string()))
             self.add_action(act)
 
+        self._last_minute = int(time.time() // 60)
         GLib.timeout_add_seconds(3, self._poll_running)
         GLib.timeout_add_seconds(2, self._poll_progress)
         self.refresh()
@@ -394,9 +395,15 @@ class Window(Adw.ApplicationWindow):
         head.append(title)
         head.append(mb)
         card.append(head)
-        sub = Gtk.Label(xalign=0, ellipsize=3, margin_start=14, margin_end=14, max_width_chars=1)
+        # Ligne d'état : petite horloge (visible seulement si le jeu a du temps de jeu) + libellé.
+        clock = Gtk.Image(icon_name="preferences-system-time-symbolic", pixel_size=16, visible=False)
+        clock.add_css_class("card-sub")
+        sub = Gtk.Label(xalign=0, ellipsize=3, hexpand=True, max_width_chars=1)
         sub.add_css_class("card-sub")
-        card.append(sub)
+        subrow = Gtk.Box(spacing=5, margin_start=14, margin_end=14)
+        subrow.append(clock)
+        subrow.append(sub)
+        card.append(subrow)
 
         def button(label, action, css="suggested-action", icon=None):
             b = Gtk.Button(action_name=f"win.{action}", action_target=target,
@@ -431,14 +438,12 @@ class Window(Adw.ApplicationWindow):
             button("Choisir le .exe", "change-exe", icon="document-open-symbolic")
         elif g.slug in self.running:
             badge("En cours", "live")
-            sub.set_label(f"{timefmt.duration(g.playtime)} de jeu" if g.playtime >= 60 else "En cours de jeu")
+            sub.set_label(timefmt.session_line(g.last_played, g.playtime))
             button("Arrêter", "stop", "destructive-action", icon="media-playback-stop-symbolic")
         else:
-            sub.set_label(f"Joué {timefmt.since(g.last_played)}" if g.last_played else "Jamais lancé")
-            tip = [f"Installé le {_date(g.installed_at)}"]
-            if g.playtime >= 60:
-                tip.insert(0, f"{timefmt.duration(g.playtime)} de jeu")
-            sub.set_tooltip_text("\n".join(tip))
+            sub.set_label(timefmt.card_line(g.playtime, g.last_played))
+            clock.set_visible(g.playtime >= 60)
+            subrow.set_tooltip_text(f"Installé le {_date(g.installed_at)}")
             # Bouton neutre : l'accent bleu est réservé au bandeau et aux actions à faire.
             button("Jouer", "play", css="card-play", icon="media-playback-start-symbolic")
 
@@ -815,9 +820,13 @@ class Window(Adw.ApplicationWindow):
     def _poll_running(self):
         """Repère aussi les jeux lancés depuis le menu K ou Steam (fichier running.pid)."""
         now = {g.slug for g in library.all_games() if g.status == library.READY and proton.is_running(g)}
+        minute = int(time.time() // 60)
         if now != self.running:
             self.running = now
             self.refresh()
+        elif self.running and minute != self._last_minute:
+            self.refresh()  # la durée de session affichée change à la minute
+        self._last_minute = minute
         return True
 
     def _poll_progress(self):
