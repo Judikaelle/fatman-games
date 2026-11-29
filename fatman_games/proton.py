@@ -4,10 +4,11 @@ import os
 import shlex
 import shutil
 import subprocess
+import tarfile
 import time
 from pathlib import Path
 
-from . import audio, config, library, stats
+from . import audio, config, library, saves, stats
 from .detect import dll_overrides, installer_kind
 from .library import Game
 
@@ -254,6 +255,16 @@ def play(game: Game) -> int:
         fresh.playtime += ended - started
         fresh.save()
         stats.record(game.dir, started, ended)
+        try:
+            if ended - started >= saves.AUTO_MIN_SECONDS and config.load()["auto_backup"]:
+                arc = saves.backup(fresh, auto=True)
+                saves.prune_auto(fresh.slug, int(config.load()["auto_backup_keep"]))
+                if arc:
+                    log.write(f"=== Saves sauvegardées : {arc.name}\n".encode())
+        except (OSError, tarfile.TarError) as e:
+            log.write(f"=== Sauvegarde automatique impossible : {e}\n".encode())
+        finally:
+            log.close()
     return rc
 
 

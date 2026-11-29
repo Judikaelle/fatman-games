@@ -78,6 +78,25 @@ def _install_group(cfg: dict) -> Adw.PreferencesGroup:
     return group
 
 
+def _saves_group(cfg: dict) -> Adw.PreferencesGroup:
+    group = Adw.PreferencesGroup(title="Saves")
+    switch = Adw.SwitchRow(title="Sauvegarde automatique", subtitle="Après chaque partie d'au moins 2 minutes",
+                           active=bool(cfg.get("auto_backup")))
+    keep = Adw.SpinRow.new_with_range(1, 50, 1)
+    keep.set_title("Sauvegardes automatiques gardées par jeu")
+    keep.set_value(int(cfg.get("auto_backup_keep", 5)))
+    keep.set_sensitive(switch.get_active())
+
+    def toggled(r, _p):
+        config.set_value("auto_backup", r.get_active())
+        keep.set_sensitive(r.get_active())
+    switch.connect("notify::active", toggled)
+    keep.connect("notify::value", lambda r, _p: config.set_value("auto_backup_keep", int(r.get_value())))
+    group.add(switch)
+    group.add(keep)
+    return group
+
+
 def present(win) -> None:
     cfg = config.load()
     dlg = Adw.PreferencesDialog(title="Préférences")
@@ -85,5 +104,6 @@ def present(win) -> None:
     page.add(_library_group(win, cfg))
     page.add(_proton_group(cfg))
     page.add(_install_group(cfg))
+    page.add(_saves_group(cfg))
     dlg.add(page)
     dlg.present(win)

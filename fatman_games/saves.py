@@ -1,5 +1,5 @@
 """Sauvegarde et restauration des « saves » : tout le profil Windows du jeu (steamuser),
-sans les caches. Archives dans <dossier des jeux>/_sauvegardes/<id>-<date>.tar.gz.
+sans les caches. Archives dans <dossier des jeux>/_sauvegardes/<id>-<date>.tar.gz (ou <id>-<date>-auto.tar.gz pour les automatiques).
 """
 
 import re
@@ -34,13 +34,18 @@ def _filter(info: tarfile.TarInfo):
     return info
 
 
-def backup(game: Game) -> Path | None:
+# Une partie plus courte que ça ne déclenche pas de sauvegarde automatique.
+AUTO_MIN_SECONDS = 120
+_STAMP = "%Y%m%d-%H%M%S"
+
+
+def backup(game: Game, auto: bool = False) -> Path | None:
     src = profile(game)
     if not src.is_dir():
         return None
     out = backup_dir()
     out.mkdir(parents=True, exist_ok=True)
-    dest = out / f"{game.slug}-{time.strftime('%Y%m%d-%H%M%S')}.tar.gz"
+    dest = out / f"{game.slug}-{time.strftime(_STAMP)}{'-auto' if auto else ''}.tar.gz"
     tmp = dest.with_suffix(".tmp")
     with tarfile.open(tmp, "w:gz") as tar:
         tar.add(src, arcname="steamuser", filter=_filter)
@@ -48,12 +53,47 @@ def backup(game: Game) -> Path | None:
     return dest
 
 
+def _pattern(slug: str) -> re.Pattern:
+    return re.compile(rf"^{re.escape(slug)}-(\d{{8}}-\d{{6}})(-auto)?\.tar\.gz$")
+
+
+def is_auto(path: Path) -> bool:
+    return path.name.endswith("-auto.tar.gz")
+
+
+def taken_at(slug: str, path: Path) -> float:
+    """Horodatage lu dans le nom de l'archive. ValueError si le nom n'est pas reconnu."""
+    m = _pattern(slug).match(path.name)
+    if not m:
+        raise ValueError(f"nom de sauvegarde inconnu : {path.name}")
+    return time.mktime(time.strptime(m.group(1), _STAMP))
+
+
+def archive_label(slug: str, path: Path) -> str:
+    """« 29/11/2026 à 14:05 · automatique » (ou « manuelle »), le nom du fichier si illisible."""
+    try:
+        when = time.strftime("%d/%m/%Y à %H:%M", time.localtime(taken_at(slug, path)))
+    except ValueError:
+        return path.name
+    return f"{when} · {'automatique' if is_auto(path) else 'manuelle'}"
+
+
 def backups(slug: str) -> list[Path]:
+    """Sauvegardes manuelles et automatiques du jeu, de la plus récente à la plus ancienne."""
     d = backup_dir()
     if not d.is_dir():
         return []
-    pat = re.compile(rf"^{re.escape(slug)}-\d{{8}}-\d{{6}}\.tar\.gz$")
-    return sorted((p for p in d.iterdir() if pat.match(p.name)), reverse=True)
+    pat = _pattern(slug)
+    return sorted((p for p in d.iterdir() if pat.match(p.name)),
+                  key=lambda p: taken_at(slug, p), reverse=True)
+
+
+def prune_auto(slug: str, keep: int) -> list[Path]:
+    """Supprime les sauvegardes automatiques au-delà des `keep` plus récentes (jamais les manuelles)."""
+    old = [p for p in backups(slug) if is_auto(p)][max(keep, 0):]
+    for p in old:
+        p.unlink(missing_ok=True)
+    return old
 
 
 def restore(game: Game, archive: Path) -> None:

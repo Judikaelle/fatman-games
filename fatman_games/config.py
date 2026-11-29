@@ -34,6 +34,9 @@ DEFAULTS = {
     "hide_installer_windows": True,
     # Ajout automatique à Steam : nouveau jeu installé → ajouté à Steam (réglable par jeu).
     "auto_steam": True,
+    # Sauvegarde des saves après chaque partie assez longue ; on garde les N dernières par jeu.
+    "auto_backup": True,
+    "auto_backup_keep": 5,
 }
 
 

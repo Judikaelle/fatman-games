@@ -1312,8 +1312,7 @@ class Window(Adw.ApplicationWindow):
                               body="Les fichiers de la sauvegarde remplacent ceux du jeu. "
                                    "Ferme le jeu avant.")
         names = Gtk.StringList.new(
-            [time.strftime("%d/%m/%Y à %H:%M", time.strptime(p.name[len(slug) + 1:-7], "%Y%m%d-%H%M%S"))
-             + f"  ({human_size(p.stat().st_size)})" for p in found])
+            [saves.archive_label(slug, p) + f"  ({human_size(p.stat().st_size)})" for p in found])
         drop = Gtk.DropDown(model=names)
         dlg.set_extra_child(drop)
         dlg.add_response("cancel", "Annuler")

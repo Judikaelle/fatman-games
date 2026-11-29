@@ -930,3 +930,114 @@ class StatsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutoSaveTests(unittest.TestCase):
+    def setUp(self):
+        from unittest import mock
+        self.mock = mock
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.root = self.tmp / "games"
+        cfgf = self.tmp / "config.json"
+        cfgf.write_text('{"games_dir": "%s"}' % self.root)
+        p = mock.patch.object(config, "CONFIG_FILE", cfgf)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_auto_backup_name_and_listing(self):
+        g = library.create("Jeu", "/x/setup.exe", self.root)
+        make_file(g.prefix / "drive_c/users/steamuser/Documents/a.sav", 10)
+        stamps = iter(["20261129-100000", "20261129-110000"])
+        with self.mock.patch.object(saves.time, "strftime", lambda fmt: next(stamps)):
+            manual = saves.backup(g)
+            auto = saves.backup(g, auto=True)
+        self.assertEqual(manual.name, "jeu-20261129-100000.tar.gz")
+        self.assertEqual(auto.name, "jeu-20261129-110000-auto.tar.gz")
+        self.assertEqual(saves.backups(g.slug), [auto, manual])
+        self.assertFalse(saves.is_auto(manual))
+        self.assertTrue(saves.is_auto(auto))
+        self.assertEqual(saves.taken_at(g.slug, auto),
+                         time.mktime(time.strptime("20261129-110000", "%Y%m%d-%H%M%S")))
+        with self.assertRaises(ValueError):
+            saves.taken_at(g.slug, self.tmp / "autre.tar.gz")
+
+    def test_prune_auto_spares_manual_and_other_games(self):
+        d = saves.backup_dir()
+        d.mkdir(parents=True)
+        names = [f"jeu-20261129-1{i}0000-auto.tar.gz" for i in range(7)]
+        names += ["jeu-20261128-100000.tar.gz", "jeu-20261128-110000.tar.gz",
+                  "jeu-2-20261129-100000.tar.gz", "jeu-2-20261129-100000-auto.tar.gz",
+                  "jeu-auto-20261129-100000.tar.gz"]
+        for n in names:
+            (d / n).write_bytes(b"")
+        gone = saves.prune_auto("jeu", 5)
+        self.assertEqual(sorted(p.name for p in gone), sorted(names[:2]))
+        self.assertEqual(sorted(p.name for p in d.iterdir()), sorted(names[2:]))
+
+    def _ready_game(self):
+        g = library.create("Jeu", "/x/setup.exe", self.root)
+        g.status, g.exe = library.READY, "game.exe"
+        g.save()
+        make_file(g.dir / "game.exe", 1)
+        make_file(g.prefix / "drive_c/users/steamuser/Documents/a.sav", 10)
+        return g
+
+    def _play(self, g, seconds, backup_error=None):
+        import subprocess
+        clock = [1_800_000_000.0]
+
+        class FakeProc:
+            pid = 4242
+
+            def wait(self_):
+                clock[0] += seconds
+                return 0
+
+        patches = [
+            self.mock.patch.object(proton.time, "time", lambda: clock[0]),
+            self.mock.patch.object(proton, "game_command", return_value=(["x"], {}, [])),
+            self.mock.patch.object(subprocess, "Popen", lambda *a, **k: FakeProc()),
+        ]
+        if backup_error:
+            patches.append(self.mock.patch.object(saves, "backup", side_effect=backup_error))
+        for p in patches:
+            p.start()
+        try:
+            return proton.play(g)
+        finally:
+            for p in patches:
+                p.stop()
+
+    def _autos(self):
+        d = saves.backup_dir()
+        return [p for p in d.iterdir() if saves.is_auto(p)] if d.is_dir() else []
+
+    def test_play_auto_backup_after_two_minutes(self):
+        g = self._ready_game()
+        self._play(g, 130)
+        self.assertEqual(len(self._autos()), 1)
+        self.assertAlmostEqual(library.get(g.slug, self.root).playtime, 130, delta=1)
+        self.assertEqual(len((g.dir / stats.SESSIONS).read_text().splitlines()), 1)
+        self.assertIn("Saves sauvegardées", g.run_log.read_text())
+
+    def test_play_no_backup_under_two_minutes(self):
+        g = self._ready_game()
+        self._play(g, 60)
+        self.assertEqual(self._autos(), [])
+        self.assertAlmostEqual(library.get(g.slug, self.root).playtime, 60, delta=1)
+
+    def test_play_auto_backup_disabled(self):
+        g = self._ready_game()
+        config.set_value("auto_backup", False)
+        self._play(g, 130)
+        self.assertEqual(self._autos(), [])
+
+    def test_play_auto_backup_error_keeps_playtime(self):
+        g = self._ready_game()
+        self._play(g, 130, backup_error=OSError("disque plein"))
+        self.assertAlmostEqual(library.get(g.slug, self.root).playtime, 130, delta=1)
+        log = g.run_log.read_text()
+        self.assertIn("Sauvegarde automatique impossible", log)
+        self.assertIn("disque plein", log)

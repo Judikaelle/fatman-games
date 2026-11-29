@@ -4,7 +4,6 @@ Ne dépend pas de ui.py au chargement (import circulaire) : les aides d'image so
 à l'intérieur des fonctions, les actions passent par les `win.*` déjà enregistrées.
 """
 
-import time
 from pathlib import Path
 
 from gi.repository import Adw, GLib, Gtk
@@ -132,11 +131,7 @@ def _steam_group(g: library.Game) -> Adw.PreferencesGroup:
 
 
 def _archive_label(g: library.Game, p: Path) -> str:
-    try:
-        when = time.strptime(p.name[len(g.slug) + 1:-7], "%Y%m%d-%H%M%S")
-        return time.strftime("%d/%m/%Y à %H:%M", when)
-    except ValueError:
-        return p.name
+    return saves.archive_label(g.slug, p)
 
 
 def _confirm_restore(win, g: library.Game, archive: Path) -> None:
