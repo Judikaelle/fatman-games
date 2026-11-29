@@ -106,7 +106,7 @@ def _steam_group(g: library.Game) -> Adw.PreferencesGroup:
     waiting = g.status == library.READY and g.steam_pending
     grp = Adw.PreferencesGroup(title="Steam")
     if waiting:
-        sub = "En attente de Steam"
+        sub = "Mise à jour en attente de Steam" if g.steam_shortcut else "En attente de Steam"
     elif g.steam_shortcut:
         sub = "Dans ta bibliothèque Steam"
     else:
@@ -121,7 +121,7 @@ def _steam_group(g: library.Game) -> Adw.PreferencesGroup:
         row.add_suffix(b)
 
     if waiting:
-        button("Annuler l'ajout", "steam-cancel")
+        button("Annuler la mise à jour" if g.steam_shortcut else "Annuler l'ajout", "steam-cancel")
     elif g.steam_shortcut:
         button("Mettre à jour", "steam-update")
         button("Retirer", "steam")
@@ -217,7 +217,8 @@ def build(win, g: library.Game) -> Adw.NavigationPage:
 
 
 def update(win, page: Adw.NavigationPage, g: library.Game) -> None:
-    """Remplace le contenu sans animation ; la position de défilement est conservée par le ScrolledWindow."""
+    """Remplace le contenu sans animation, si quelque chose a changé ; la position de défilement
+    est rétablie à la main (le nouveau contenu la remet à zéro) une fois la page re-mesurée."""
     sig = _signature(win, g)
     if sig == page.signature:
         return

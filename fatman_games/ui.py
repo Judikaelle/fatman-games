@@ -120,6 +120,27 @@ def _cover_texture(path: Path, scale: int = 1):
     return Gdk.Texture.new_for_pixbuf(pb)
 
 
+def _steam_done_text(games, updating) -> str:
+    """Message après passage dans Steam ; `updating` : slugs déjà dans Steam avant (mise à jour)."""
+    ups = sum(g.slug in updating for g in games)
+    if len(games) == 1:
+        return (f"{games[0].name} mis à jour dans Steam." if ups else f"{games[0].name} ajouté à Steam.")
+    if ups == len(games):
+        return f"{len(games)} jeux mis à jour dans Steam."
+    return f"{len(games)} jeux ajoutés à Steam." if not ups else f"{len(games)} jeux ajoutés ou mis à jour dans Steam."
+
+
+def _steam_offer_text(games, updating) -> str:
+    ups = sum(g.slug in updating for g in games)
+    if len(games) == 1:
+        return (f"{games[0].name} sera mis à jour dans Steam à sa fermeture." if ups
+                else f"{games[0].name} sera ajouté à Steam à sa fermeture.")
+    if ups == len(games):
+        return f"{len(games)} jeux seront mis à jour dans Steam à sa fermeture."
+    return (f"{len(games)} jeux seront ajoutés à Steam à sa fermeture." if not ups
+            else f"{len(games)} jeux seront ajoutés ou mis à jour dans Steam à sa fermeture.")
+
+
 class Window(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title=APP_NAME)
@@ -132,6 +153,7 @@ class Window(Adw.ApplicationWindow):
         self.fetching = False
         self.fresh: set[str] = set()              # installés à l'instant : proposer de supprimer l'installateur
         self.steam_syncing = False                # une écriture dans Steam est en cours
+        self.steam_updates: set[str] = set()      # jeux en attente qui sont déjà dans Steam (mise à jour)
         self.steam_was_running = steam.is_running()
         self.steam_toast = None                   # toast « Redémarrer Steam » affiché
 
@@ -365,7 +387,10 @@ class Window(Adw.ApplicationWindow):
 
         def work():
             got = 0
-            for g in todo:
+            for old in todo:
+                g = library.get(old.slug)  # version à jour : un choix de jaquette a pu avoir lieu entre-temps
+                if g is None:
+                    continue
                 if not g.cover_checked and not g.cover.exists():
                     got += covers.fetch(g)
                 if not g.hero_checked and g.steam_appid:
@@ -426,7 +451,8 @@ class Window(Adw.ApplicationWindow):
         menu = Gio.Menu()
         waiting = g.status == library.READY and g.steam_pending
         if waiting:
-            steam_entries = [("Annuler l'ajout à Steam", "steam-cancel")]
+            steam_entries = [("Annuler la mise à jour dans Steam" if g.steam_shortcut
+                              else "Annuler l'ajout à Steam", "steam-cancel")]
         elif g.steam_shortcut:
             steam_entries = [("Mettre à jour dans Steam", "steam-update"), ("Retirer de Steam", "steam")]
         else:
@@ -505,7 +531,7 @@ class Window(Adw.ApplicationWindow):
             button("Arrêter", "stop", "destructive-action", icon="media-playback-stop-symbolic")
         else:
             if waiting:
-                badge("En attente de Steam", "warn")
+                badge("Mise à jour Steam en attente" if g.steam_shortcut else "En attente de Steam", "warn")
             sub.set_label(timefmt.card_line(g.playtime, g.last_played))
             clock.set_visible(g.playtime >= 60)
             subrow.set_tooltip_text(f"Installé le {_date(g.installed_at)}")
@@ -1100,6 +1126,7 @@ class Window(Adw.ApplicationWindow):
         waiting = steamsync.pending()
         if not waiting:
             return
+        self.steam_updates = {g.slug for g in waiting if g.steam_shortcut}  # mises à jour, pas des ajouts
         if steam.is_running():
             if prompt:
                 self._steam_offer(waiting)
@@ -1121,8 +1148,7 @@ class Window(Adw.ApplicationWindow):
             self.toast(f"Steam : {err}")
         elif added:
             self._steam_dismiss_offer()
-            self.toast(f"{added[0].name} ajouté à Steam." if len(added) == 1
-                       else f"{len(added)} jeux ajoutés à Steam.")
+            self.toast(_steam_done_text(added, self.steam_updates))
         elif steamsync.pending() and not steam.is_running():
             self.toast("Steam : l'ajout a échoué, nouvel essai à la prochaine fermeture de Steam.")
         self.refresh()
@@ -1134,8 +1160,8 @@ class Window(Adw.ApplicationWindow):
             self.steam_toast = None
 
     def _steam_offer(self, waiting) -> None:
-        text = (f"{waiting[0].name} sera ajouté à Steam à sa fermeture." if len(waiting) == 1
-                else f"{len(waiting)} jeux seront ajoutés à Steam à sa fermeture.")
+        self.steam_updates = {g.slug for g in waiting if g.steam_shortcut}
+        text = _steam_offer_text(waiting, self.steam_updates)
         self._steam_dismiss_offer()
         toast = Adw.Toast(title=GLib.markup_escape_text(text), timeout=0, button_label="Redémarrer Steam")
 
@@ -1156,10 +1182,10 @@ class Window(Adw.ApplicationWindow):
         g = library.get(slug)
         if not g:
             return
-        g.steam_pending = False
-        g.save()
+        library.update_fields(g, steam_pending=False)  # le raccourci déjà dans Steam reste
         self.refresh()
-        self.toast(f"{g.name} ne sera pas ajouté à Steam.")
+        self.toast(f"{g.name} ne sera pas mis à jour dans Steam." if g.steam_shortcut
+                   else f"{g.name} ne sera pas ajouté à Steam.")
 
     def _steam_update(self, slug: str) -> None:
         g = library.get(slug)

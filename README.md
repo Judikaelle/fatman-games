@@ -46,8 +46,8 @@ Facultatif : `mangohud` et `gamescope` pour les réglages correspondants, `notif
 
 ### Les cartes
 
-- **Page du jeu** : un clic sur la jaquette (ou Entrée / Espace sur une carte sélectionnée au clavier) ouvre la page du jeu. Un double-clic ne lance plus le jeu : utilise **Jouer**. Retour avec la flèche en haut à gauche, ou avec le bouton précédent de la souris.
-- **Jaquette** : l'appli cherche le nom du jeu sur la boutique Steam (seul le nom est envoyé) et garde l'image dans `cover.jpg`. Sans correspondance, la carte affiche un dégradé avec l'icône du `.exe`. Pour la changer, ouvre la page du jeu et choisis **Changer la jaquette…** : un résultat de la recherche Steam, ou une image de ton disque (PNG, JPEG ou WebP). **Revenir à l'automatique** remet la jaquette trouvée automatiquement. Pas besoin de remplacer `cover.jpg` à la main. Si le jeu est dans Steam, la nouvelle jaquette y est renvoyée.
+- **Page du jeu** : un clic sur la jaquette (ou Entrée / Espace sur une carte sélectionnée au clavier) ouvre la page du jeu. Un double-clic ne lance plus le jeu : utilise **Jouer**. Retour à la bibliothèque avec la flèche en haut à gauche, la touche Échap, ou le bouton précédent de la souris.
+- **Jaquette** : l'appli cherche le nom du jeu sur la boutique Steam (seul le nom est envoyé) et garde l'image dans `cover.jpg`. Sans correspondance, la carte affiche un dégradé avec l'icône du `.exe`. Pour la changer, ouvre la page du jeu et choisis **Changer la jaquette…** : un résultat de la recherche Steam, ou une image de ton disque (PNG, JPEG ou WebP). **Revenir à l'automatique** remet la jaquette trouvée automatiquement ; sans correspondance sur Steam, la carte reprend le dégradé, et hors ligne ta jaquette reste en place. Pas besoin de remplacer `cover.jpg` à la main. Si le jeu est dans Steam, la nouvelle jaquette y est renvoyée.
 - **Temps de jeu** et date de dernière partie, comptés quelle que soit la façon de lancer le jeu (appli, menu ou Steam).
 - **Badges** : *Installation*, avec une barre de progression ; *À configurer*, quand le `.exe` reste à choisir ; *Échec*, quand l'installation automatique n'a rien installé ; *En attente de Steam*, quand le jeu sera ajouté à la fermeture de Steam ; *En cours*, avec un bouton Arrêter.
 - **Recherche** par nom, avec le champ en haut de la fenêtre.
@@ -60,7 +60,7 @@ La page du jeu regroupe toutes les actions, dans l'ordre : le bandeau (Jouer ou 
 |---|---|
 | Réglages du jeu… | MangoHud, Gamescope, version de Proton, manette Xbox, options de lancement, variables d'environnement |
 | Ajouter / Retirer / Mettre à jour (section Steam) | Raccourci « jeu non-Steam » avec la jaquette, pour Big Picture et la manette. Mettre à jour renvoie le nom, les images et le lancement vers le raccourci existant |
-| Annuler l'ajout | Abandonne l'ajout en attente d'un jeu (Steam n'est pas touché) |
+| Annuler l'ajout / Annuler la mise à jour | Abandonne l'ajout (ou la mise à jour, pour un jeu déjà dans Steam) en attente ; Steam n'est pas touché et le raccourci existant reste |
 | Sauvegarder maintenant | Archive le profil Windows du jeu (voir plus bas) |
 | Restaurer (sur chaque sauvegarde) / Toutes les sauvegardes… | Remet en place une sauvegarde ; les 5 plus récentes sont listées dans *Saves* |
 | Changer la jaquette… | Résultat de la recherche Steam, image de ton disque, ou retour à l'automatique (voir « Les cartes ») |
@@ -71,7 +71,7 @@ La page du jeu regroupe toutes les actions, dans l'ordre : le bandeau (Jouer ou 
 | Supprimer l'installateur… | Supprime le `setup.exe` téléchargé (définitif, sans corbeille) |
 | Désinstaller… | Supprime le jeu. Les saves sont sauvegardées avant (option cochée par défaut) et le raccourci Steam est retiré. |
 
-Le menu « ⋮ » de la carte ne garde que les actions courantes : Réglages…, les entrées Steam (Ajouter, Retirer, Mettre à jour, ou Annuler l'ajout), Ouvrir le dossier et Désinstaller….
+Le menu « ⋮ » de la carte ne garde que les actions courantes : Réglages…, les entrées Steam (Ajouter à Steam, Retirer de Steam, Mettre à jour dans Steam, ou Annuler l'ajout / la mise à jour dans Steam), Ouvrir le dossier et Désinstaller….
 
 ### Réglages par jeu
 
@@ -90,9 +90,9 @@ Les réglages sont pris en compte au lancement suivant et notés en tête de `la
 
 Steam réécrit `shortcuts.vdf` quand il se ferme : l'appli n'écrit donc que Steam fermé.
 
-- **Automatique** : avec l'option « Ajouter à Steam », le jeu est ajouté dès qu'il est prêt si Steam est fermé. Si Steam est ouvert, la carte affiche **En attente de Steam**, et le jeu est ajouté dès que tu fermes Steam (dans les 3 secondes) tant que FatMan est ouvert, sinon au prochain lancement de FatMan. Le bouton **Redémarrer Steam** du message ferme Steam, ajoute le jeu et relance Steam. Rien n'est jamais fermé sans ton clic. **Annuler l'ajout à Steam** (menu ⋮ ou page du jeu) abandonne l'attente.
-- **Manuel** : « Ajouter à Steam », « Retirer de Steam » et « Mettre à jour dans Steam » demandent de redémarrer Steam s'il est ouvert.
-- **Mise à jour** : « Mettre à jour dans Steam » (menu ⋮ ou page du jeu) renvoie un jeu ; le menu en haut à droite propose « Mettre à jour tous les jeux dans Steam ».
+- **Automatique** : avec l'option « Ajouter à Steam », le jeu est ajouté dès qu'il est prêt si Steam est fermé. Si Steam est ouvert, la carte affiche **En attente de Steam**, et le jeu est ajouté dès que tu fermes Steam (dans les 3 secondes) tant que FatMan est ouvert, sinon au prochain lancement de FatMan. Le bouton **Redémarrer Steam** du message ferme Steam, ajoute le jeu et relance Steam. Rien n'est jamais fermé sans ton clic. **Annuler l'ajout à Steam** (menu ⋮) ou **Annuler l'ajout** (page du jeu) abandonne l'attente ; pour un jeu déjà dans Steam, dont la jaquette a changé, c'est **Annuler la mise à jour dans Steam** (menu) ou **Annuler la mise à jour** (page) : la carte affiche alors *Mise à jour Steam en attente*.
+- **Manuel** : « Ajouter à Steam », « Retirer de Steam » et « Mettre à jour dans Steam » (menu ⋮) ou « Ajouter », « Retirer » et « Mettre à jour » (page du jeu) demandent de redémarrer Steam s'il est ouvert.
+- **Mise à jour** : « Mettre à jour dans Steam » (menu ⋮) ou « Mettre à jour » (page du jeu) renvoie un jeu ; le menu en haut à droite propose « Mettre à jour tous les jeux dans Steam ».
 - **Temps de jeu** : Steam ne le voit pas pour ces raccourcis, car le jeu passe par l'appli. FatMan le compte et l'affiche sur la carte.
 
 ### Sauvegarde des saves
