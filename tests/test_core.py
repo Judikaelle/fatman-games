@@ -187,9 +187,9 @@ class SteamTests(unittest.TestCase):
             try:
                 cover = Path(tmp) / "c.jpg"
                 cover.write_bytes(b"\xff\xd8\xffjpeg")
-                a = steam.add("Jeu A", '"/bin/launcher"', '"/games/a"', cover=cover, launch_options="--play a")
+                a = steam.add("Jeu A", '"/bin/launcher"', '"/games/a"', art={"portrait": cover}, launch_options="--play a")
                 b = steam.add("Jeu B", '"/bin/launcher2"', '"/games/b"')
-                again = steam.add("Jeu A", '"/bin/launcher"', '"/games/a"')
+                again = steam.add("Jeu A", '"/bin/launcher"', '"/games/a"', art={"portrait": cover})
                 self.assertEqual(a, again)
                 raw = (ud / "config/shortcuts.vdf").read_bytes()
                 data = steam.loads(raw)
@@ -200,9 +200,37 @@ class SteamTests(unittest.TestCase):
                 data = steam.loads((ud / "config/shortcuts.vdf").read_bytes())
                 self.assertEqual(list(data["shortcuts"]), ["0"])
                 self.assertEqual(data["shortcuts"]["0"]["appid"], b)
-                self.assertFalse((ud / f"config/grid/{a}p.jpg").exists())
+                for tpl in steam.GRID.values():
+                    self.assertFalse((ud / "config/grid" / tpl.format(id=a)).exists())
             finally:
                 steam.user_dir = old
+
+    def test_add_updates_in_place(self):
+        from unittest import mock
+        from fatman_games import steam
+        with tempfile.TemporaryDirectory() as tmp:
+            ud = Path(tmp) / "userdata/123"
+            (ud / "config").mkdir(parents=True)
+            p, h, l = (Path(tmp) / n for n in ("p.jpg", "h.jpg", "l.png"))
+            for f in (p, h, l):
+                f.write_bytes(b"x")
+            with mock.patch.object(steam, "user_dir", return_value=ud):
+                a = steam.add("Jeu", '"/bin/l"', '"/g"', art={"portrait": p, "hero": h, "logo": l},
+                              last_played=1700000000)
+                data = steam.loads((ud / "config/shortcuts.vdf").read_bytes())
+                (entry,) = data["shortcuts"].values()
+                self.assertEqual(entry["LastPlayTime"], 1700000000)
+                self.assertEqual(entry["tags"], {"0": "FatMan"})
+                grid = ud / "config/grid"
+                for n in (f"{a}p.jpg", f"{a}_hero.jpg", f"{a}_logo.png"):
+                    self.assertTrue((grid / n).exists(), n)
+                b = steam.add("Jeu", '"/bin/l"', '"/g"', art={"portrait": p})
+                self.assertEqual(a, b)
+                data = steam.loads((ud / "config/shortcuts.vdf").read_bytes())
+                self.assertEqual(len(data["shortcuts"]), 1)
+                self.assertFalse((grid / f"{a}_hero.jpg").exists())
+                self.assertFalse((grid / f"{a}_logo.png").exists())
+                self.assertTrue((grid / f"{a}p.jpg").exists())
 
 
 class LibraryTests(unittest.TestCase):
@@ -303,6 +331,44 @@ class SilentInstallTests(unittest.TestCase):
         self.assertTrue(urls[-1].endswith("/9/header.jpg"))  # repli : ancien chemin sans empreinte
         with mock.patch.object(covers, "_get", side_effect=OSError):
             self.assertEqual(len(covers.image_urls(9)), len(covers.FILES))
+
+    def test_header_and_logo(self):
+        from unittest import mock
+        from fatman_games import covers
+        api = (b'{"response":{"store_items":[{"assets":{"asset_url_format":"steam/apps/9/${FILENAME}?t=1",'
+               b'"header_2x":"d/header_2x.jpg"}}]}}')
+        with mock.patch.object(covers, "_get", return_value=api):
+            urls = covers.header_urls(9)
+        self.assertEqual(urls[0], covers.CDN + "steam/apps/9/d/header_2x.jpg?t=1")
+        self.assertTrue(urls[-1].endswith("/9/header.jpg"))
+        with tempfile.TemporaryDirectory() as t:
+            g = library.create("Jeu", "/x/setup.exe", Path(t))
+            g.steam_appid = 9
+            with mock.patch.object(covers, "_get", return_value=b"\x89PNG\r\nxx"):
+                self.assertTrue(covers.fetch_logo(g))
+            self.assertTrue(g.logo.exists())
+            g.logo.unlink()
+            cache = Path(t) / "librarycache/9/abc"
+            cache.mkdir(parents=True)
+            (cache / "logo.png").write_bytes(b"\x89PNGlocal")
+            with mock.patch.object(covers, "_get", side_effect=OSError), \
+                    mock.patch.object(covers, "LIBRARYCACHE", Path(t) / "librarycache"):
+                self.assertTrue(covers.fetch_logo(g))
+            self.assertEqual(g.logo.read_bytes(), b"\x89PNGlocal")
+
+    def test_ensure_art_offline_and_skips_existing(self):
+        from unittest import mock
+        from fatman_games import covers
+        with tempfile.TemporaryDirectory() as t:
+            g = library.create("Jeu", "/x/setup.exe", Path(t))
+            with mock.patch.object(covers, "_get", side_effect=OSError):
+                covers.ensure_art(g)   # ne lève pas
+            g.steam_appid = 9
+            for f in (g.cover, g.hero, g.header, g.logo):
+                f.write_bytes(b"x")
+            g.cover_checked = True
+            with mock.patch.object(covers, "_get", side_effect=AssertionError("réseau")):
+                covers.ensure_art(g)
 
     def test_installer_muted(self):
         from fatman_games import audio

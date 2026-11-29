@@ -142,9 +142,15 @@ def _save(path: Path, data: dict) -> None:
     os.replace(tmp, path)
 
 
-def add(name: str, exe: str, start_dir: str, icon: str = "", cover: Path | None = None,
-        launch_options: str = "") -> int:
-    """Ajoute (ou met à jour) le raccourci. Renvoie son appid. Steam doit être fermé."""
+# Images de la bibliothèque Steam, rangées dans userdata/<id>/config/grid.
+GRID = {"portrait": "{id}p.jpg", "wide": "{id}.jpg", "hero": "{id}_hero.jpg", "logo": "{id}_logo.png"}
+
+
+def add(name: str, exe: str, start_dir: str, icon: str = "", art: dict[str, Path] | None = None,
+        launch_options: str = "", last_played: int = 0, collection: str = "FatMan") -> int:
+    """Ajoute (ou met à jour) le raccourci. Renvoie son appid. Steam doit être fermé.
+
+    `art` associe une clé de GRID à une image ; les images GRID absentes de `art` sont retirées."""
     ud = user_dir()
     if not ud:
         raise RuntimeError("Aucun compte Steam trouvé sur ce PC.")
@@ -156,18 +162,23 @@ def add(name: str, exe: str, start_dir: str, icon: str = "", cover: Path | None 
         "appid": appid, "AppName": name, "Exe": exe, "StartDir": start_dir, "icon": icon,
         "ShortcutPath": "", "LaunchOptions": launch_options, "IsHidden": 0,
         "AllowDesktopConfig": 1, "AllowOverlay": 1, "OpenVR": 0, "Devkit": 0,
-        "DevkitGameID": "", "DevkitOverrideAppID": 0, "LastPlayTime": 0,
-        "FlatpakAppID": "", "sortas": "", "tags": {},
+        "DevkitGameID": "", "DevkitOverrideAppID": 0, "LastPlayTime": last_played,
+        "FlatpakAppID": "", "sortas": "", "tags": {"0": collection},
     }
     key = next((k for k, v in sc.items() if isinstance(v, dict) and v.get("appid") == appid), None)
     if key is None:
         key = str(max((int(k) for k in sc if k.isdigit()), default=-1) + 1)
     sc[key] = entry
     _save(path, data)
-    if cover and cover.exists():
-        grid = ud / "config/grid"
-        grid.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(cover, grid / f"{appid}p.jpg")   # jaquette verticale de la bibliothèque
+    art = art or {}
+    grid = ud / "config/grid"
+    for kind, tpl in GRID.items():
+        src, dest = art.get(kind), grid / tpl.format(id=appid)
+        if src and src.exists():
+            grid.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dest)
+        else:
+            dest.unlink(missing_ok=True)
     return appid
 
 
@@ -185,5 +196,6 @@ def remove(appid: int) -> bool:
         return False
     data["shortcuts"] = {str(i): v for i, v in enumerate(kept)}
     _save(path, data)
-    (ud / f"config/grid/{appid}p.jpg").unlink(missing_ok=True)
+    for tpl in GRID.values():
+        (ud / "config/grid" / tpl.format(id=appid)).unlink(missing_ok=True)
     return True

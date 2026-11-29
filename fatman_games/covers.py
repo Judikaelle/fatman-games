@@ -2,11 +2,14 @@
 
 import json
 import re
+import shutil
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 from .library import Game
+
+LIBRARYCACHE = Path.home() / ".local/share/Steam/appcache/librarycache"  # images déjà chargées par Steam
 
 UA = {"User-Agent": "fatman-games/1.0"}
 SEARCH = "https://store.steampowered.com/api/storesearch/?term={q}&l=french&cc=FR"
@@ -67,13 +70,18 @@ def image_urls(appid: int) -> list[str]:
     return _urls(appid, ASSET_KEYS, FILES)
 
 
-def _download(urls: list[str], dest: Path) -> bool:
+def header_urls(appid: int) -> list[str]:
+    """Adresses de la bannière horizontale (« capsule »), de la meilleure à la moins bonne."""
+    return _urls(appid, ["header_2x", "header", "main_capsule_2x", "main_capsule"], ["header.jpg"])
+
+
+def _download(urls: list[str], dest: Path, magic: bytes = b"\xff\xd8\xff") -> bool:
     for url in urls:
         try:
             img = _get(url)
         except OSError:
             continue
-        if img[:3] == b"\xff\xd8\xff":  # vrai JPEG
+        if img.startswith(magic):  # vrai JPEG (ou PNG pour le logo)
             tmp = Path(str(dest) + ".tmp")
             tmp.write_bytes(img)
             tmp.replace(dest)
@@ -107,3 +115,48 @@ def fetch(game: Game) -> bool:
     game.cover_checked = True
     game.save()
     return ok
+
+
+def fetch_header(game: Game) -> bool:
+    """Bannière horizontale (header.jpg), pour la vignette « large » de Steam."""
+    if not game.steam_appid:
+        return False
+    try:
+        return _download(header_urls(game.steam_appid), game.header)
+    except OSError:
+        return False
+
+
+def fetch_logo(game: Game) -> bool:
+    """Logo transparent (logo.png) : boutique Steam, sinon copie du cache local de Steam."""
+    if not game.steam_appid:
+        return False
+    png = b"\x89PNG"
+    try:
+        if _download([ASSETS.format(id=game.steam_appid, name="logo.png")], game.logo, png):
+            return True
+    except OSError:
+        pass
+    try:
+        found = next((LIBRARYCACHE / str(game.steam_appid)).rglob("logo.png"), None)
+        if found and found.read_bytes().startswith(png):
+            shutil.copyfile(found, game.logo)
+            return True
+    except OSError:
+        pass
+    return False
+
+
+def ensure_art(game: Game) -> None:
+    """Complète les images manquantes (jaquette, illustration, bannière, logo). Ne lève jamais."""
+    try:
+        if not game.cover.exists() and not game.cover_checked:
+            fetch(game)
+        if not game.hero.exists() and not game.hero_checked:
+            fetch_hero(game)
+        if not game.header.exists():
+            fetch_header(game)
+        if not game.logo.exists():
+            fetch_logo(game)
+    except (OSError, ValueError):
+        pass

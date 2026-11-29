@@ -1027,7 +1027,7 @@ class Window(Adw.ApplicationWindow):
             return steam.add(
                 g.name, f'"{desktop.launcher_command()}"', f'"{g.dir}"',
                 icon=str(g.icon) if g.icon.exists() else "",
-                cover=g.cover if g.cover.exists() else None,
+                art={"portrait": g.cover} if g.cover.exists() else None,
                 launch_options=f"--play {g.slug}",
             )
 
