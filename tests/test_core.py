@@ -549,6 +549,45 @@ class SteamSyncTests(unittest.TestCase):
         self.assertEqual(entry["appid"], appid)
         self.assertEqual(entry["icon"], str(g.icon))
 
+    def test_push_keeps_concurrent_playtime(self):
+        from fatman_games import covers, steam, steamsync
+        self._patch(art=False)
+        g = self._game()
+
+        def play(*_a, **_k):  # proton.play écrit pendant le travail de push
+            other = library.get(g.slug, self.root)
+            other.playtime, other.last_played = 4242.0, 99.0
+            other.save()
+        real_add = steam.add
+
+        def add(*a, **k):
+            play()
+            return real_add(*a, **k)
+        with self.mock.patch.object(covers, "ensure_art", side_effect=play), \
+                self.mock.patch.object(steam, "add", side_effect=add):
+            steamsync.push(g)
+        disk = library.get(g.slug, self.root)
+        self.assertEqual((disk.playtime, disk.last_played), (4242.0, 99.0))
+        self.assertFalse(disk.steam_pending)
+        self.assertNotEqual(disk.steam_shortcut, 0)
+
+    def test_flush_continues_after_failure(self):
+        from fatman_games import steam, steamsync
+        self._patch()
+        a = self._game("Aaa")
+        b = self._game("Bbb")
+        real_add = steam.add
+
+        def add(name, *args, **kw):
+            if name == "Aaa":
+                raise OSError("disque plein")
+            return real_add(name, *args, **kw)
+        with self.mock.patch.object(steam, "add", side_effect=add):
+            done = steamsync.flush_pending(self.root)
+        self.assertEqual([d.slug for d in done], [b.slug])
+        self.assertTrue(library.get(a.slug, self.root).steam_pending)
+        self.assertFalse(library.get(b.slug, self.root).steam_pending)
+
 
 if __name__ == "__main__":
     unittest.main()
