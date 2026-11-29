@@ -13,7 +13,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from . import APP_ID, APP_NAME, audio, config, covers, desktop, library, proton, repack, saves, steam, steamsync, timefmt  # noqa: E402
-from .pages import detail  # noqa: E402
+from .pages import detail, preferences  # noqa: E402
 from .detect import find_executables, guess_name, human_size, installer_kind, obvious_exe  # noqa: E402
 
 MAX_CANDIDATES = 15
@@ -157,7 +157,12 @@ class Window(Adw.ApplicationWindow):
         refresh.connect("clicked", lambda *_: self.refresh())
         header.pack_end(refresh)
         main_menu = Gio.Menu()
-        main_menu.append("Mettre à jour tous les jeux dans Steam", "win.steam-update-all")
+        prefs_section = Gio.Menu()
+        prefs_section.append("Préférences", "win.preferences")
+        main_menu.append_section(None, prefs_section)
+        steam_section = Gio.Menu()
+        steam_section.append("Mettre à jour tous les jeux dans Steam", "win.steam-update-all")
+        main_menu.append_section(None, steam_section)
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=main_menu,
                                        tooltip_text="Menu"))
         view.add_top_bar(header)
@@ -216,6 +221,9 @@ class Window(Adw.ApplicationWindow):
         update_all = Gio.SimpleAction.new("steam-update-all", None)
         update_all.connect("activate", lambda *_: self._steam_update_all())
         self.add_action(update_all)
+        prefs = Gio.SimpleAction.new("preferences", None)
+        prefs.connect("activate", lambda *_: preferences.present(self))
+        self.add_action(prefs)
 
         self._last_minute = int(time.time() // 60)
         GLib.timeout_add_seconds(3, self._poll_running)
@@ -1384,6 +1392,7 @@ class App(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_OPEN)
         self.win = None
+        self.set_accels_for_action("win.preferences", ["<Control>comma"])
 
     def _window(self) -> Window:
         if not self.win:
