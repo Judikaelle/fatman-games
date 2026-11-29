@@ -145,6 +145,7 @@ class Window(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title=APP_NAME)
         self.set_default_size(1100, 760)
+        self.queue_pos: dict[str, int] = {}       # slug -> rang dans la file (recalculé à chaque refresh)
         self.installing: dict[str, object] = {}   # slug -> Popen de l'installateur
         self.running: set[str] = set()            # jeux lancés (par l'appli ou le menu K)
         self.progress: dict[str, tuple] = {}      # slug -> (barre, étiquette, octets, instant)
@@ -346,6 +347,7 @@ class Window(Adw.ApplicationWindow):
                 self.nav.pop_to_tag("library")
             return
         games = library.sort_games(library.all_games(root), self.sort_key)
+        self.queue_pos = {x.slug: i for i, x in enumerate(installqueue.waiting(root), 1)}
         for g in games:
             child = Gtk.FlowBoxChild(child=self._card(g))
             child.game_name = g.name
@@ -630,7 +632,7 @@ class Window(Adw.ApplicationWindow):
                 sub.set_label(f"{human_size(old[2])} écrits")
         elif g.status == library.QUEUED:
             badge("En attente")
-            sub.set_label(installqueue.position_label(installqueue.position(g.dir.parent, g.slug)))
+            sub.set_label(installqueue.position_label(self.queue_pos.get(g.slug, 0)))
         elif g.status == library.FAILED:
             badge("Échec", "error")
             sub.set_label(g.fail_reason or "Installation automatique échouée")
@@ -697,7 +699,11 @@ class Window(Adw.ApplicationWindow):
         if not paths:
             return
         first, rest = paths[0], paths[1:]
-        self.start_install(first, then=lambda: self.start_installs(rest))
+        try:
+            self.start_install(first, then=lambda: self.start_installs(rest))
+        except Exception as e:  # noqa: BLE001 : une fenêtre qui plante ne doit pas bloquer les suivantes
+            self.toast(f"Impossible d'ouvrir l'installation de {first.name} : {e}")
+            self.start_installs(rest)
 
     def start_install(self, installer: Path, then=None) -> None:
         """`then` est appelé après la réponse de la fenêtre, même sur « Annuler »."""
@@ -802,22 +808,27 @@ class Window(Adw.ApplicationWindow):
             self._run_installer(g, installer, silent)
 
     def _start_next(self) -> None:
-        """Lance le prochain installateur de la file, s'il n'y en a plus un qui tourne."""
+        """Lance le prochain installateur de la file, s'il n'y en a plus un qui tourne.
+
+        Une boucle, jamais de récursion : chaque jeu n'est essayé qu'une fois par appel."""
         if self.installing:
             return
         root = config.games_dir()
-        skipped: list[library.Game] = []
-        g = installqueue.take_next(root, skipped)
-        if g is None and not skipped:
-            return
-        for x in skipped:
-            self.toast(f"{x.name} : {installqueue.NOT_FOUND.lower()}, retiré de la file.")
-        if g is None:
+        tried: set[str] = set()
+        changed = False
+        while not self.installing:
+            skipped: list[library.Game] = []
+            g = installqueue.take_next(root, skipped)
+            for x in skipped:
+                changed = True
+                self.toast(f"{x.name} : {installqueue.NOT_FOUND.lower()}, retiré de la file.")
+            if g is None or g.slug in tried:
+                break
+            tried.add(g.slug)
+            if not self._run_installer(g, Path(g.installer), g.install_mode == "auto"):
+                changed = True   # échec de démarrage : marqué en échec, on passe au suivant
+        if changed:
             self.refresh()
-            return
-        self._run_installer(g, Path(g.installer), g.install_mode == "auto")
-        if g.slug not in self.installing:   # le lancement a échoué : on passe au suivant
-            self._start_next()
 
     def _queue_first(self, slug: str) -> None:
         g = library.get(slug)
@@ -828,10 +839,15 @@ class Window(Adw.ApplicationWindow):
 
     def _queue_remove(self, slug: str) -> None:
         g = library.get(slug)
-        if g and g.status == library.QUEUED:
-            shutil.rmtree(g.dir, ignore_errors=True)
-            self.toast(f"{g.name} : retiré de la file d'installation.")
+        if not g or g.status != library.QUEUED:
+            self.toast("Ce jeu n'est plus dans la file d'installation.")
             self.refresh()
+            return
+        shutil.rmtree(g.dir, ignore_errors=True)
+        if self.detail_slug == slug:
+            self.nav.pop_to_tag("library")
+        self.toast(f"{g.name} : retiré de la file d'installation.")
+        self.refresh()
 
     def _space_widgets(self, box: Gtk.Box, installer: Path) -> None:
         """Ajoute à `box` l'espace libre du disque des jeux, et un avertissement s'il risque d'être juste."""
@@ -857,7 +873,8 @@ class Window(Adw.ApplicationWindow):
             return False
         threading.Thread(target=work, daemon=True).start()
 
-    def _run_installer(self, g: library.Game, installer: Path, silent: bool) -> None:
+    def _run_installer(self, g: library.Game, installer: Path, silent: bool) -> bool:
+        """Lance l'installateur. Renvoie False (jeu marqué en échec) s'il n'a pas pu démarrer."""
         silent = silent and bool(installer_kind(installer))
         g.install_mode = "auto" if silent else "window"
         g.status = library.INSTALLING
@@ -867,7 +884,12 @@ class Window(Adw.ApplicationWindow):
             proc = proton.start_installer(g, installer, silent)
         except (OSError, RuntimeError) as e:
             self.toast(f"Impossible de lancer l'installation : {e}")
-            return
+            try:
+                library.update_fields(g, status=library.FAILED, fail_reason="Impossible de lancer l'installateur")
+            except OSError:
+                pass
+            self.refresh()
+            return False
         self.installing[g.slug] = proc
         self.progress[g.slug] = (None, None, 0, time.time())
         self.stall[g.slug] = (0, time.time())
@@ -875,6 +897,10 @@ class Window(Adw.ApplicationWindow):
         first = "" if (g.prefix / "drive_c").is_dir() else " La première fois, Proton prépare l'environnement (une minute)."
         self.toast((f"Installation automatique de {g.name}, sans fenêtre." if silent
                     else f"Installation de {g.name} : l'installateur s'ouvre.") + first)
+        self._watch_installer(g, installer, proc)
+        return True
+
+    def _watch_installer(self, g: library.Game, installer: Path, proc) -> None:
 
         muter = audio.Muter(g.slug, installer).start() if config.load().get("mute_installer", True) else None
 
