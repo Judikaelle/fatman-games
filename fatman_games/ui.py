@@ -120,6 +120,22 @@ def _cover_texture(path: Path, scale: int = 1):
     return Gdk.Texture.new_for_pixbuf(pb)
 
 
+class _CoverArt(Gtk.Widget):
+    """Jaquette à la taille exacte de la carte. Un Gtk.Picture annonce la taille de son image comme
+    largeur naturelle : en double résolution (écran HiDPI), chaque carte prenait 400 px dans la grille."""
+
+    def __init__(self, texture):
+        super().__init__()
+        self.texture = texture
+
+    def do_measure(self, orientation, for_size):
+        n = CARD_W if orientation == Gtk.Orientation.HORIZONTAL else CARD_H
+        return n, n, -1, -1
+
+    def do_snapshot(self, snapshot):
+        self.texture.snapshot(snapshot, self.get_width(), self.get_height())
+
+
 def _steam_done_text(games, updating) -> str:
     """Message après passage dans Steam ; `updating` : slugs déjà dans Steam avant (mise à jour)."""
     ups = sum(g.slug in updating for g in games)
@@ -201,7 +217,7 @@ class Window(Adw.ApplicationWindow):
         self.stack.add_named(self.empty, "empty")
         self.grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
                                 activate_on_single_click=False,
-                                valign=Gtk.Align.START, halign=Gtk.Align.START, column_spacing=45, row_spacing=26,
+                                valign=Gtk.Align.START, halign=Gtk.Align.START, column_spacing=24, row_spacing=26,
                                 min_children_per_line=2, max_children_per_line=12)
         self.grid.add_css_class("game-grid")
         self.grid.connect("child-activated", lambda _g, child: self.show_detail(child.game_slug))
@@ -620,9 +636,8 @@ class Window(Adw.ApplicationWindow):
     def _cover(self, g: library.Game) -> Gtk.Widget:
         tex = _cover_texture(g.cover, self.get_scale_factor()) if g.cover.exists() else None
         if tex:
-            pic = Gtk.Picture(paintable=tex, can_shrink=True, content_fit=Gtk.ContentFit.COVER)
+            pic = _CoverArt(tex)
             pic.add_css_class("cover")
-            pic.set_size_request(CARD_W, CARD_H)
             return pic
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
                       valign=Gtk.Align.FILL, halign=Gtk.Align.FILL)
