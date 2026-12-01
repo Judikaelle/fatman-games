@@ -27,18 +27,55 @@ def _date(ts: float) -> str:
     return time.strftime("%d/%m/%Y", time.localtime(ts)) if ts else ""
 
 
-CSS = b"""
-.library { padding: 24px 32px 32px 32px; }
-.hero { border-radius: 20px; box-shadow: 0 12px 32px alpha(black, 0.35); }
-.hero-scrim {
-  background: linear-gradient(to top, alpha(black, 0.88), alpha(black, 0.45) 45%, alpha(black, 0) 80%);
+CSS = """
+/* DA « arcade feutrée » : le bleu nuit de la borne, adouci, autour de l'icône du FatMan en
+   pixel art (data/fatman-games.svg). Le jaune est réservé à l'action principale ; la chasse
+   fixe ne sert qu'aux petites étiquettes. Les couleurs passent par les variables de
+   libadwaita : boutons, interrupteurs, dialogues et menus suivent sans être stylés un à un.
+   Dans les règles d'ici, lire var(--accent-…) et non @accent_… : l'ancienne syntaxe garde
+   la couleur d'accent du système. */
+:root {
+  --accent-bg-color: #FFD23F;
+  --accent-fg-color: #1B1A28;
+  --accent-color: #FFD23F;
+  --window-bg-color: #1B1A28;
+  --window-fg-color: #ECEAF5;
+  --view-bg-color: #1B1A28;
+  --view-fg-color: #ECEAF5;
+  --headerbar-bg-color: #222133;
+  --headerbar-fg-color: #ECEAF5;
+  --headerbar-backdrop-color: #222133;
+  --card-bg-color: #262438;
+  --card-fg-color: #ECEAF5;
+  --popover-bg-color: #262438;
+  --popover-fg-color: #ECEAF5;
+  --dialog-bg-color: #222133;
+  --dialog-fg-color: #ECEAF5;
+  --sidebar-bg-color: #222133;
+  --destructive-bg-color: #D9544D;
+  --success-color: #6FD99A;
+  --warning-color: #FFD23F;
+  --error-color: #F0736A;
 }
-.hero-kicker { color: alpha(white, 0.75); font-size: 10.5pt; font-weight: 600; }
-.hero-title { color: white; font-size: 26pt; font-weight: 800; letter-spacing: -0.5px; }
-.hero-sub { color: alpha(white, 0.8); font-size: 10.5pt; }
-.hero-play { border-radius: 999px; font-weight: 800; font-size: 12pt; padding: 10px 28px; }
+window.fatman { font-family: "Fira Sans", "Cantarell", sans-serif; }
+.library { padding: 24px 32px 32px 32px; }
+.hero { border-radius: 14px; box-shadow: 0 12px 32px alpha(black, 0.45); }
+.hero-scrim {
+  background: linear-gradient(to top, alpha(#1B1A28, 0.92), alpha(#1B1A28, 0.5) 45%, alpha(#1B1A28, 0) 80%);
+}
+.hero-kicker { color: #7FCDEB; font-family: "Fira Mono", "Hack", monospace; font-size: 9.5pt; letter-spacing: 2px; }
+.hero-title { color: #ECEAF5; font-size: 26pt; font-weight: 800; letter-spacing: -0.5px; }
+.hero-sub { color: alpha(#ECEAF5, 0.8); font-size: 10.5pt; }
+/* Le bouton de borne : un petit socle sous le jaune. */
+.hero-play {
+  border-radius: 999px; font-weight: 800; font-size: 12pt; padding: 10px 28px;
+  box-shadow: 0 3px 0 #A88A1C;
+}
 .section-title { font-size: 13pt; font-weight: 800; margin-top: 28px; margin-bottom: 14px; }
-.section-count { font-size: 10.5pt; opacity: 0.55; margin-top: 28px; margin-bottom: 14px; }
+.section-count {
+  font-family: "Fira Mono", "Hack", monospace; font-size: 9.5pt; letter-spacing: 1px;
+  color: #8E8BA8; margin-top: 28px; margin-bottom: 14px;
+}
 .game-grid > flowboxchild,
 .game-grid > flowboxchild:hover,
 .game-grid > flowboxchild:active,
@@ -49,38 +86,39 @@ CSS = b"""
   outline: none;
   padding: 0;
 }
-.game-grid > flowboxchild:focus-visible .game-card { outline: 2px solid @accent_color; outline-offset: 3px; }
+.game-grid > flowboxchild:focus-visible .game-card { outline: 2px solid var(--accent-color); outline-offset: 3px; }
 .game-card {
-  background: alpha(@card_bg_color, 0.85);
-  border-radius: 16px;
+  background: #262438;
+  border-radius: 12px;
   padding: 0 0 12px 0;
-  box-shadow: 0 1px 3px alpha(black, 0.25);
+  box-shadow: 0 1px 3px alpha(black, 0.3);
   transition: transform 160ms ease, box-shadow 160ms ease;
 }
 .game-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 10px 28px alpha(black, 0.45);
+  box-shadow: 0 0 0 2px var(--accent-color), 0 10px 28px alpha(black, 0.5);
 }
-.cover { border-radius: 16px 16px 0 0; }
-.cover-fallback {
-  border-radius: 16px 16px 0 0;
-  background: linear-gradient(160deg, #e8507a, #5b2a86);
-}
-.cover-fallback label { color: white; font-weight: 800; font-size: 15pt; }
+.cover { border-radius: 12px 12px 0 0; }
+.cover-fallback { border-radius: 12px 12px 0 0; background: #33314A; }
+.cover-fallback label { color: #ECEAF5; font-weight: 800; font-size: 15pt; }
 .card-title { font-weight: 700; font-size: 10.5pt; }
-.card-sub { font-size: 9pt; opacity: 0.65; }
+.card-sub { font-size: 9pt; color: #8E8BA8; }
 .badge {
-  background: alpha(black, 0.65); color: white;
+  background: alpha(#14122B, 0.85); color: #ECEAF5;
   border-radius: 999px; padding: 4px 10px; font-size: 9pt; font-weight: 700;
 }
-.badge.warn { background: alpha(#c64600, 0.9); }
-.badge.live { background: alpha(#26a269, 0.92); }
-.badge.error { background: alpha(#c01c28, 0.92); }
+.badge.warn { background: alpha(#C9861A, 0.95); color: #1B1A28; }
+.badge.live { background: alpha(#2E9E68, 0.95); }
+.badge.error { background: alpha(#C8423C, 0.95); }
 .card-menu { min-width: 24px; min-height: 24px; padding: 0; }
 .play-btn { border-radius: 999px; font-weight: 700; }
-.card-play { background: alpha(currentColor, 0.1); }
-.card-play:hover { background: @accent_bg_color; color: @accent_fg_color; }
-"""
+.card-play { background: #33314A; }
+.card-play:hover { background: var(--accent-bg-color); color: var(--accent-fg-color); }
+.window-btn { background: #33314A; font-weight: 600; }
+/* La barre d'installation : le rose de la casquette du FatMan. */
+progressbar > trough > progress { background-color: #E8578F; border-radius: 0; }
+progressbar > trough { background-color: #3A3852; border-radius: 0; }
+""".encode()
 
 CARD_W, CARD_H = 200, 300
 
@@ -163,6 +201,7 @@ class Window(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title=APP_NAME)
         self.set_default_size(1100, 760)
+        self.add_css_class("fatman")
         self.queue_pos: dict[str, int] = {}       # slug -> rang dans la file (recalculé à chaque refresh)
         self.installing: dict[str, object] = {}   # slug -> Popen de l'installateur
         self.running: set[str] = set()            # jeux lancés (par l'appli ou le menu K)
@@ -751,7 +790,7 @@ class Window(Adw.ApplicationWindow):
                 sub.set_label(f"{human_size(old[2])} écrits")
             if g.install_mode == "auto" and g.slug not in self.to_window:
                 # Sans attendre l'échec : si ça a l'air de bloquer, on bascule tout de suite.
-                button("Passer en mode fenêtre", "install-window", css="flat",
+                button("Passer en mode fenêtre", "install-window", css="window-btn",
                        icon="window-new-symbolic")
         elif g.status == library.QUEUED:
             badge("En attente")
@@ -1834,6 +1873,11 @@ class App(Adw.Application):
         quit_act = Gio.SimpleAction.new("quit", None)
         quit_act.connect("activate", lambda *_: self.quit())
         self.add_action(quit_act)
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        # La DA est sombre : le thème clair du bureau ne doit pas l'éclaircir à moitié.
+        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
 
     def _window(self) -> Window:
         if not self.win:
