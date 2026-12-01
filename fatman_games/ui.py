@@ -168,6 +168,7 @@ class Window(Adw.ApplicationWindow):
         self.running: set[str] = set()            # jeux lancés (par l'appli ou le menu K)
         self.progress: dict[str, tuple] = {}      # slug -> (barre, étiquette, octets, instant)
         self.stall: dict[str, tuple] = {}         # slug -> (octets, écrits à, actif à, activité)
+        self.to_window: set[str] = set()          # installations auto arrêtées pour repartir avec la fenêtre
         self.busy: set[str] = set()               # désinstallation / recherche en cours
         self.fetching = False
         self.fresh: set[str] = set()              # installés à l'instant : proposer de supprimer l'installateur
@@ -270,6 +271,7 @@ class Window(Adw.ApplicationWindow):
             ("delete-repack", self._delete_repack), ("settings", self._settings),
             ("steam", self._steam_toggle), ("steam-update", self._steam_update),
             ("steam-cancel", self._steam_cancel), ("retry-install", self._retry_install),
+            ("install-window", self._switch_to_window),
             ("queue-first", self._queue_first), ("queue-remove", self._queue_remove), ("backup", self._backup), ("restore", self._restore),
             ("details", self.show_detail), ("cover-picker", self._cover_picker),
         ]:
@@ -747,6 +749,10 @@ class Window(Adw.ApplicationWindow):
             self.progress[g.slug] = (bar, sub, old[2] if old else 0, old[3] if old else time.time())
             if old and old[2]:
                 sub.set_label(f"{human_size(old[2])} écrits")
+            if g.install_mode == "auto" and g.slug not in self.to_window:
+                # Sans attendre l'échec : si ça a l'air de bloquer, on bascule tout de suite.
+                button("Passer en mode fenêtre", "install-window", css="flat",
+                       icon="window-new-symbolic")
         elif g.status == library.QUEUED:
             badge("En attente")
             sub.set_label(installqueue.position_label(self.queue_pos.get(g.slug, 0)))
@@ -1026,6 +1032,9 @@ class Window(Adw.ApplicationWindow):
             proton.wait_wineserver(g)
             if muter:
                 muter.stop()
+            if g.slug in self.to_window:   # arrêtée pour repartir avec la fenêtre
+                GLib.idle_add(self._installer_done, g.slug, rc, [])
+                return
             removed = proton.clean_hosts(g)
             if removed:
                 with open(g.install_log, "a") as log:
@@ -1053,8 +1062,32 @@ class Window(Adw.ApplicationWindow):
         proton.kill_prefix(g)
         self._run_installer(g, installer, silent=False)
 
+    def _switch_to_window(self, slug: str) -> None:
+        """Arrête une installation automatique en cours et la relance avec la fenêtre Windows.
+
+        Le fil qui attend l'installateur voit `to_window` et rend la main à `_installer_done`,
+        qui relance au lieu de conclure : rien n'est marqué en échec entre les deux."""
+        g = library.get(slug)
+        if not g or slug not in self.installing or g.install_mode != "auto" or slug in self.to_window:
+            return
+        self.to_window.add(slug)
+        with open(g.install_log, "a") as log:
+            log.write("=== Installation automatique arrêtée à la demande : relance avec la fenêtre\n")
+        threading.Thread(target=proton.kill_prefix, args=(g,), daemon=True).start()
+        self.toast(f"{g.name} : arrêt de l'installation automatique, la fenêtre va s'ouvrir.")
+        self.refresh()
+
     def _installer_done(self, slug, rc, cands):
         self.installing.pop(slug, None)
+        if slug in self.to_window:
+            self.to_window.discard(slug)
+            self.progress.pop(slug, None)
+            self.stall.pop(slug, None)
+            g = library.get(slug)
+            if g and g.installer and Path(g.installer).is_file():
+                self._run_installer(g, Path(g.installer), silent=False)
+                return False
+            self.toast("L'installateur n'est plus là : retélécharge-le, ou choisis le .exe à la main.")
         try:
             self._finish_install(slug, rc, cands)
         finally:
