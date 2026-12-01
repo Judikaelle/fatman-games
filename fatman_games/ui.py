@@ -1028,6 +1028,11 @@ class Window(Adw.ApplicationWindow):
             if removed:
                 with open(g.install_log, "a") as log:
                     log.write(f"=== {removed} ligne(s) ajoutée(s) au hosts du préfixe par l'installateur : retirées\n")
+            if proton.missing_vc_redists(g):
+                GLib.idle_add(self.toast, f"{g.name} : installation des runtimes Visual C++…")
+                notes = proton.install_vc_redists(g)
+                with open(g.install_log, "a") as log:
+                    log.writelines(f"=== {n}\n" for n in notes)
             cands = find_executables(g.prefix / "drive_c", g.name)
             GLib.idle_add(self._installer_done, g.slug, rc, cands)
         threading.Thread(target=wait, daemon=True).start()

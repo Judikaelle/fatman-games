@@ -1,6 +1,7 @@
 """Lancer l'installateur ou le jeu dans le préfixe Proton du jeu, via umu-run."""
 
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -174,6 +175,51 @@ def start_installer(game: Game, installer: Path, silent: bool = False) -> subpro
         stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
         start_new_session=True,
     )
+
+
+# Runtimes Visual C++ 2015-2022 : livrés dans le dossier du jeu (_Redist, Redist…), normalement
+# lancés par l'installateur en toute fin. Si celui-ci a été arrêté avant (garde-fou « figé »,
+# fenêtre fermée), le jeu refuse de démarrer (« composant Visual C++ requis »).
+VC_REDIST_NAME = re.compile(r"^vc_?redist[._-]?(x64|x86)\.exe$", re.IGNORECASE)
+
+
+def vc_runtime_installed(game: Game, arch: str) -> bool:
+    try:
+        reg = (game.prefix / "system.reg").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return f"Microsoft Visual C++ 2015-2022 Redistributable ({arch})" in reg
+
+
+def missing_vc_redists(game: Game) -> list[Path]:
+    """vc_redist livrés avec le jeu dont le runtime n'est pas enregistré dans le préfixe (x64 d'abord)."""
+    games = game.prefix / "drive_c" / "Games"
+    found: dict[str, Path] = {}
+    if games.is_dir():
+        for p in sorted(games.rglob("*.exe")):
+            m = VC_REDIST_NAME.match(p.name)
+            if m and m.group(1).lower() not in found:
+                found[m.group(1).lower()] = p
+    return [found[a] for a in ("x64", "x86") if a in found and not vc_runtime_installed(game, a)]
+
+
+def install_vc_redists(game: Game, timeout: float = 600) -> list[str]:
+    """Installe en silencieux les runtimes Visual C++ manquants. Renvoie les lignes de journal."""
+    notes = []
+    for exe in missing_vc_redists(game):
+        arch = VC_REDIST_NAME.match(exe.name).group(1).lower()
+        try:
+            rc = subprocess.run([_umu(), str(exe), "/install", "/quiet", "/norestart"],
+                                cwd=str(exe.parent), env=environment(game), timeout=timeout,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL).returncode
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:
+            notes.append(f"Runtime Visual C++ {arch} : échec ({e})")
+            continue
+        ok = vc_runtime_installed(game, arch)
+        notes.append(f"Runtime Visual C++ {arch} installé" if ok
+                     else f"Runtime Visual C++ {arch} : non installé (code {rc})")
+    return notes
 
 
 def wait_wineserver(game: Game, timeout: float = 600) -> None:

@@ -1271,5 +1271,19 @@ class WatchTests(unittest.TestCase):
         self.assertTrue(watch.Watcher(self.seen).notified(p))
 
 
+class VcRedistTests(unittest.TestCase):
+    def test_missing_vc_redists(self):
+        with tempfile.TemporaryDirectory() as d:
+            g = library.Game(slug="t", name="T", dir=Path(d))
+            redist = g.prefix / "drive_c/Games/T/_Redist"
+            for n in ("vc_redist.x64.exe", "VC_redist.x86.exe", "dxwebsetup.exe"):
+                make_file(redist / n, 10)
+            names = [p.name for p in proton.missing_vc_redists(g)]
+            self.assertEqual(names, ["vc_redist.x64.exe", "VC_redist.x86.exe"])
+            (g.prefix / "system.reg").write_text(
+                '"DisplayName"="Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.44.35211"\n')
+            self.assertEqual([p.name for p in proton.missing_vc_redists(g)], ["VC_redist.x86.exe"])
+
+
 if __name__ == "__main__":
     unittest.main()
