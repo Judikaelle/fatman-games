@@ -1287,3 +1287,50 @@ class VcRedistTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StallTests(unittest.TestCase):
+    """Garde-fou de l'installation cachée : figée seulement si elle n'écrit plus ET ne travaille plus."""
+
+    def test_writing_is_never_stalled(self):
+        self.assertFalse(proton.stalled(written_at=1000, active_at=0, now=1000 + 599))
+
+    def test_quiet_installer_is_stalled_after_ten_minutes(self):
+        self.assertTrue(proton.stalled(written_at=0, active_at=0, now=600))
+
+    def test_final_check_reading_files_is_not_stalled(self):
+        # Plus rien d'écrit depuis 15 min mais encore actif il y a 2 s (relecture des fichiers).
+        self.assertFalse(proton.stalled(written_at=0, active_at=898, now=900))
+
+    def test_stalled_ten_minutes_after_activity_stops(self):
+        self.assertFalse(proton.stalled(written_at=0, active_at=1000, now=1599))
+        self.assertTrue(proton.stalled(written_at=0, active_at=1000, now=1600))
+
+    def test_hard_limit_even_when_busy(self):
+        self.assertTrue(proton.stalled(written_at=0, active_at=7199, now=7200))
+
+    def test_busy_thresholds(self):
+        self.assertFalse(proton.busy(None, (500, 0)))
+        self.assertFalse(proton.busy((100, 0), (149, 1024)))
+        self.assertTrue(proton.busy((100, 0), (150, 0)))
+        self.assertTrue(proton.busy((100, 0), (100, 20 * 1024 ** 2)))
+
+    def test_prefix_activity_sums_only_this_prefix(self):
+        with tempfile.TemporaryDirectory() as d:
+            proc = Path(d)
+
+            def fake(pid, prefix, utime, stime, rchar):
+                p = proc / str(pid)
+                p.mkdir()
+                (p / "environ").write_bytes(b"HOME=/h\0WINEPREFIX=" + prefix.encode() + b"\0X=1\0")
+                fields = ["S"] + ["0"] * 10 + [str(utime), str(stime)] + ["0"] * 5
+                (p / "stat").write_text(f"{pid} (setup.tmp (x)) " + " ".join(fields))
+                (p / "io").write_text(f"rchar: {rchar}\nwchar: 5\n")
+
+            fake(10, "/jeux/a/pfx", 100, 20, 1000)
+            fake(11, "/jeux/a/pfx", 5, 5, 24)
+            fake(12, "/jeux/b/pfx", 999, 999, 999)
+            (proc / "self").mkdir()
+            (proc / "13").mkdir()  # processus sans fichiers lisibles : ignoré
+            self.assertEqual(proton.prefix_activity(Path("/jeux/a/pfx"), proc), (130, 1024))
+            self.assertEqual(proton.prefix_activity(Path("/jeux/c/pfx"), proc), (0, 0))

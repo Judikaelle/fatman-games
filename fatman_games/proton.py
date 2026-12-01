@@ -315,6 +315,48 @@ def play(game: Game) -> int:
     return rc
 
 
+# Un installateur qui n'écrit plus peut encore travailler : la vérification finale des
+# repacks relit tout le jeu sans rien écrire, parfois plus de 10 min. On regarde donc
+# aussi le temps processeur et les lectures des processus du préfixe.
+ACTIVE_CPU_TICKS = 50               # 0,5 s de processeur entre deux mesures (toutes les 2 s)
+ACTIVE_READ_BYTES = 20 * 1024 ** 2  # ou 20 Mo lus
+
+
+def prefix_activity(prefix: Path, proc: Path = Path("/proc")) -> tuple[int, int]:
+    """(ticks de processeur, octets lus) cumulés des processus lancés avec ce WINEPREFIX."""
+    want = f"WINEPREFIX={prefix}".encode()
+    cpu = read = 0
+    for d in proc.iterdir():
+        if not d.name.isdigit():
+            continue
+        try:
+            if want not in (d / "environ").read_bytes().split(b"\0"):
+                continue
+            fields = (d / "stat").read_text().rsplit(")", 1)[1].split()
+            cpu += int(fields[11]) + int(fields[12])  # utime + stime (champs 14 et 15)
+            for line in (d / "io").read_text().splitlines():
+                if line.startswith("rchar:"):
+                    read += int(line.split()[1])
+        except (OSError, ValueError, IndexError):
+            continue  # processus disparu ou illisible
+    return cpu, read
+
+
+def busy(prev: tuple[int, int] | None, cur: tuple[int, int]) -> bool:
+    """L'installateur a-t-il travaillé entre deux mesures de prefix_activity ?"""
+    if prev is None:
+        return False
+    return (cur[0] - prev[0] >= ACTIVE_CPU_TICKS) or (cur[1] - prev[1] >= ACTIVE_READ_BYTES)
+
+
+def stalled(written_at: float, active_at: float, now: float,
+            quiet: float = 600, hard: float = 7200) -> bool:
+    """Arrêter l'installation ? Rien d'écrit ni de travail depuis `quiet`, ou rien d'écrit
+    depuis `hard` même s'il travaille (installateur parti dans une boucle)."""
+    idle_write = now - written_at
+    return idle_write >= hard or (idle_write >= quiet and now - max(written_at, active_at) >= quiet)
+
+
 def kill_prefix(game: Game) -> None:
     ws = Path(proton_path(game)) / "files/bin/wineserver"
     if ws.exists():

@@ -17,8 +17,10 @@ from .pages import cover_picker, detail, preferences, stats as stats_page  # noq
 from .detect import find_executables, guess_name, human_size, installer_kind, obvious_exe  # noqa: E402
 
 MAX_CANDIDATES = 15
-# Installation automatique cachée : arrêtée si rien n'est écrit pendant ce temps.
+# Installation automatique cachée : arrêtée si elle n'écrit plus et ne travaille plus
+# (processeur, lectures) pendant STALL_SECONDS, ou n'écrit plus depuis STALL_HARD_SECONDS.
 STALL_SECONDS = 600
+STALL_HARD_SECONDS = 7200
 
 
 def _date(ts: float) -> str:
@@ -165,7 +167,7 @@ class Window(Adw.ApplicationWindow):
         self.installing: dict[str, object] = {}   # slug -> Popen de l'installateur
         self.running: set[str] = set()            # jeux lancés (par l'appli ou le menu K)
         self.progress: dict[str, tuple] = {}      # slug -> (barre, étiquette, octets, instant)
-        self.stall: dict[str, tuple] = {}         # slug -> (octets, depuis quand ils n'augmentent plus)
+        self.stall: dict[str, tuple] = {}         # slug -> (octets, écrits à, actif à, activité)
         self.busy: set[str] = set()               # désinstallation / recherche en cours
         self.fetching = False
         self.fresh: set[str] = set()              # installés à l'instant : proposer de supprimer l'installateur
@@ -1007,7 +1009,7 @@ class Window(Adw.ApplicationWindow):
             return False
         self.installing[g.slug] = proc
         self.progress[g.slug] = (None, None, 0, time.time())
-        self.stall[g.slug] = (0, time.time())
+        self.stall[g.slug] = (0, time.time(), time.time(), None)
         self.refresh()
         first = "" if (g.prefix / "drive_c").is_dir() else " La première fois, Proton prépare l'environnement (une minute)."
         self.toast((f"Installation automatique de {g.name}, sans fenêtre." if silent
@@ -1308,11 +1310,12 @@ class Window(Adw.ApplicationWindow):
 
             def measure(g=g, slug=slug):
                 n = repack.size([g.prefix / "drive_c"]) if (g.prefix / "drive_c").is_dir() else 0
-                GLib.idle_add(self._show_progress, slug, n)
+                act = proton.prefix_activity(g.prefix)
+                GLib.idle_add(self._show_progress, slug, n, act)
             threading.Thread(target=measure, daemon=True).start()
         return True
 
-    def _show_progress(self, slug, n):
+    def _show_progress(self, slug, n, act=(0, 0)):
         entry = self.progress.get(slug)
         if not entry or slug not in self.installing:
             return False
@@ -1320,7 +1323,7 @@ class Window(Adw.ApplicationWindow):
         now = time.time()
         speed = (n - prev) / max(now - t0, 0.1) if prev else 0
         self.progress[slug] = (bar, label, n, now)
-        self._check_stall(slug, n, now)
+        self._check_stall(slug, n, now, act)
         if bar:
             bar.pulse()
         if label and n:
@@ -1330,24 +1333,30 @@ class Window(Adw.ApplicationWindow):
             label.set_label(text)
         return False
 
-    def _check_stall(self, slug, n, now):
-        """Installation cachée qui n'écrit plus rien depuis STALL_SECONDS : on l'arrête.
+    def _check_stall(self, slug, n, now, act=(0, 0)):
+        """Installation cachée figée : on l'arrête.
 
         Sans fenêtre, un installateur figé (erreur de décompression, question inattendue)
         resterait « en cours » pour toujours. L'arrêt mène à « Réessayer avec la fenêtre ».
+        Une installation qui n'écrit plus mais travaille encore (vérification finale des
+        fichiers, qui relit tout) n'est pas figée : voir proton.stalled.
         """
-        size, since = self.stall.get(slug, (0, now))
+        size, written_at, active_at, prev = self.stall.get(slug, (0, now, now, None))
         if n > size + 1_000_000:
-            self.stall[slug] = (n, now)
-            return
+            size, written_at = n, now
+        if proton.busy(prev, act):
+            active_at = now
+        self.stall[slug] = (size, written_at, active_at, act)
         g = library.get(slug)
-        if not g or g.install_mode != "auto" or now - since < STALL_SECONDS:
+        if not g or g.install_mode != "auto" or not proton.stalled(
+                written_at, active_at, now, STALL_SECONDS, STALL_HARD_SECONDS):
             return
         if not proton.hidden_wrapper(True):
             return  # fenêtres visibles : l'utilisateur voit lui-même ce qui se passe
-        self.stall[slug] = (n, float("inf"))  # une seule fois
+        self.stall[slug] = (n, float("inf"), float("inf"), act)  # une seule fois
         with open(g.install_log, "a") as log:
-            log.write(f"=== Rien d'écrit depuis {STALL_SECONDS // 60} min : installateur figé, arrêté\n")
+            log.write(f"=== Rien d'écrit ni de travail depuis {STALL_SECONDS // 60} min "
+                      f"(ou rien d'écrit depuis {STALL_HARD_SECONDS // 3600} h) : installateur figé, arrêté\n")
         threading.Thread(target=proton.kill_prefix, args=(g,), daemon=True).start()
         self.toast(f"{g.name} : l'installation automatique est figée. Réessaie avec la fenêtre.")
 
