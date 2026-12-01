@@ -36,15 +36,18 @@ def _get(url: str, timeout: float = 10) -> bytes:
 
 
 def find_appid(name: str) -> int:
-    data = json.loads(_get(SEARCH.format(q=urllib.parse.quote(name))))
-    items = data.get("items") or []
     want = _norm(name)
-    for it in items:                       # nom identique
-        if _norm(it.get("name", "")) == want:
-            return int(it["id"])
-    for it in items:                       # « Nom: Édition Deluxe » commence par le nom voulu
-        if _norm(it.get("name", "")).startswith(want + " "):
-            return int(it["id"])
+    # La recherche Steam ne trouve rien avec certains signes (« STAR WARS - Galactic Racer ») :
+    # on réessaie alors avec le nom nettoyé (« star wars galactic racer »).
+    for query in dict.fromkeys([name, want]):
+        data = json.loads(_get(SEARCH.format(q=urllib.parse.quote(query))))
+        items = data.get("items") or []
+        for it in items:                       # nom identique
+            if _norm(it.get("name", "")) == want:
+                return int(it["id"])
+        for it in items:                       # « Nom: Édition Deluxe » commence par le nom voulu
+            if _norm(it.get("name", "")).startswith(want + " "):
+                return int(it["id"])
     return 0
 
 

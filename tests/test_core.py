@@ -707,6 +707,19 @@ class SteamSyncTests(unittest.TestCase):
 class CoverPickTests(unittest.TestCase):
     from unittest import mock
 
+    def test_find_appid_retries_with_clean_name(self):
+        from fatman_games import covers
+        hit = {"items": [{"id": 4078430, "name": "STAR WARS: Galactic Racer™"}]}
+        replies = {"STAR%20WARS%20-%20Galactic%20Racer": {"items": []},
+                   "star%20wars%20galactic%20racer": hit}
+        get = lambda url: json.dumps(next(v for k, v in replies.items() if k in url)).encode()  # noqa: E731
+        with self.mock.patch.object(covers, "_get", side_effect=get) as m:
+            self.assertEqual(covers.find_appid("STAR WARS - Galactic Racer"), 4078430)
+        self.assertEqual(m.call_count, 2)
+        with self.mock.patch.object(covers, "_get", return_value=json.dumps(hit).encode()) as m:
+            self.assertEqual(covers.find_appid("STAR WARS: Galactic Racer"), 4078430)
+        self.assertEqual(m.call_count, 1)  # trouvé du premier coup : pas de 2e requête
+
     def test_custom_cover_survives_fetch(self):
         from fatman_games import covers
         with tempfile.TemporaryDirectory() as t:
