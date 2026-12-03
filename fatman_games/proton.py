@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from . import audio, config, library, saves, stats
-from .detect import dll_overrides, installer_kind
+from .detect import dll_overrides, installer_kind, playstation_support
 from .library import Game
 
 
@@ -249,12 +249,17 @@ def game_command(game: Game) -> tuple[list[str], dict, list[str]]:
     if game.mangohud:
         env["MANGOHUD"] = "1"
         notes.append("MangoHud activé")
-    # Hors Steam, Proton ouvre les manettes PlayStation en HID brut : un jeu qui ne lit
-    # que XInput ne les voit pas. Par SDL, Wine en fait une manette Xbox. Lancé depuis
-    # Steam, Steam Input s'en charge déjà (et SDL ferait apparaître une 2e manette).
-    if game.xinput_pad and "SteamGameId" not in os.environ:
-        env["PROTON_PREFER_SDL"] = "1"
-        notes.append("Manette vue comme une manette Xbox (PROTON_PREFER_SDL=1)")
+    # Hors Steam, Proton donne les manettes PlayStation en HID brut : un jeu qui gère la
+    # DualSense la voit telle quelle (boutons PlayStation, gâchettes), un jeu qui ne lit
+    # que XInput ne voit rien. Par SDL, Wine en fait une manette Xbox. Lancé depuis Steam,
+    # Steam Input s'en charge déjà (et SDL ferait apparaître une 2e manette).
+    if "SteamGameId" not in os.environ:
+        mode, why = pad_choice(game)
+        if mode == "xbox":
+            env["PROTON_PREFER_SDL"] = "1"
+            notes.append(f"Manette vue comme une manette Xbox (PROTON_PREFER_SDL=1){why}")
+        else:
+            notes.append(f"Manette PlayStation donnée telle quelle au jeu{why}")
     extra = parse_env(game.env)
     if extra:
         env.update(extra)
@@ -265,6 +270,34 @@ def game_command(game: Game) -> tuple[list[str], dict, list[str]]:
         notes.append(f"Gamescope : {game.gamescope_args}")
     notes.append(f"Proton : {env['PROTONPATH']}")
     return cmd, env, notes
+
+
+def playstation_detected(game: Game) -> str:
+    """Raison pour laquelle ce jeu gère la DualSense lui-même (« » : non), mise en cache."""
+    exe = game.exe_path
+    try:
+        key = f"{game.exe}|{exe.stat().st_size}|"
+    except (OSError, AttributeError):
+        return ""
+    if game.pad_scan.startswith(key):
+        return game.pad_scan[len(key):]
+    why = playstation_support(exe)
+    game.pad_scan = key + why
+    try:
+        game.save()
+    except OSError:
+        pass
+    return why
+
+
+def pad_choice(game: Game) -> tuple[str, str]:
+    """(« playstation » ou « xbox », explication pour le journal)."""
+    if game.pad_mode in ("playstation", "xbox"):
+        return game.pad_mode, " (choisi dans les réglages)"
+    why = playstation_detected(game)
+    if why:
+        return "playstation", f" (le jeu la gère : {why})"
+    return "xbox", " (le jeu ne gère que les manettes Xbox)"
 
 
 def is_running(game: Game) -> bool:

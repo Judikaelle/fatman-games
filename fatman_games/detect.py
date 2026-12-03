@@ -155,3 +155,36 @@ def human_size(n: int) -> str:
             return f"{n:.0f} {unit}" if unit == "o" else f"{n:.1f} {unit}".replace(".", ",")
         n /= 1024
     return str(n)
+
+
+# Manettes PlayStation. Hors Steam, Proton donne la DualSense au jeu en HID brut : un jeu
+# qui la gère lui-même (libScePad de Sony, SDL, code maison) la voit comme une DualSense,
+# avec ses boutons à l'écran et ses gâchettes ; un jeu qui ne lit que XInput ne voit rien.
+PAD_LIBS = ("libscepad", "sdl2.dll", "sdl3.dll")
+PAD_MARKERS = (b"libScePad", b"scePadReadState", b"DualSense")  # en ASCII : la version UTF-16 est dans tout Unreal
+
+
+def _contains(path: Path, markers) -> bytes | None:
+    import mmap
+    try:
+        with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+            return next((mk for mk in markers if m.find(mk) != -1), None)
+    except (OSError, ValueError):
+        return None
+
+
+def playstation_support(exe: Path) -> str:
+    """Raison pour laquelle le jeu semble gérer la DualSense lui-même, « » sinon."""
+    # Unreal : le .exe de la racine n'est qu'un lanceur, le vrai est dans */Binaries/Win64.
+    exes = [exe, *exe.parent.glob("*/Binaries/Win64/*.exe")]
+    for e in exes:
+        try:
+            lib = next((p.name for p in e.parent.iterdir() if p.name.lower().startswith(PAD_LIBS)), None)
+        except OSError:
+            lib = None
+        if lib:
+            return lib
+        mk = _contains(e, PAD_MARKERS)
+        if mk:
+            return f"{e.name} ({mk.decode()})"
+    return ""

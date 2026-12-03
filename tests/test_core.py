@@ -466,26 +466,49 @@ class PadTests(unittest.TestCase):
              mock.patch.object(proton, "proton_path", return_value="/p"):
             return proton.game_command(game)[1]
 
-    def test_xinput_pad(self):
+    def test_pad_auto(self):
         with tempfile.TemporaryDirectory() as t:
             g = library.create("Jeu", "/x/setup.exe", Path(t))
             (g.dir / "jeu.exe").write_bytes(b"MZ")
             g.exe = "jeu.exe"
-            self.assertTrue(g.xinput_pad)  # activé par défaut
+            self.assertEqual(g.pad_mode, "auto")
+            # Jeu XInput seul : manette Xbox par SDL, sauf depuis Steam (Steam Input s'en charge)
             self.assertEqual(self._env(g, steam=False).get("PROTON_PREFER_SDL"), "1")
-            self.assertNotIn("PROTON_PREFER_SDL", self._env(g, steam=True))  # Steam Input s'en charge
+            self.assertNotIn("PROTON_PREFER_SDL", self._env(g, steam=True))
             g.env = "PROTON_PREFER_SDL=0"  # une variable manuelle garde le dernier mot
             self.assertEqual(self._env(g, steam=False)["PROTON_PREFER_SDL"], "0")
-            g.env, g.xinput_pad = "", False
+            g.env = ""
+            # Jeu qui gère la DualSense : elle lui est donnée telle quelle
+            (g.dir / "jeu.exe").write_bytes(b"MZ....scePadReadState....")
+            self.assertNotIn("PROTON_PREFER_SDL", self._env(g, steam=False))
+            self.assertIn("scePadReadState", library.get(g.slug, Path(t)).pad_scan)  # en cache
+            g.pad_mode = "xbox"  # choix forcé dans les réglages
+            self.assertEqual(self._env(g, steam=False).get("PROTON_PREFER_SDL"), "1")
+            g.pad_mode = "playstation"
+            (g.dir / "jeu.exe").write_bytes(b"MZ")
             self.assertNotIn("PROTON_PREFER_SDL", self._env(g, steam=False))
 
-    def test_old_game_json_gets_default(self):
+    def test_playstation_support(self):
+        from fatman_games.detect import playstation_support
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / "Jeu.exe").write_bytes(b"MZ D\0u\0a\0l\0S\0e\0n\0s\0e\0")  # UTF-16 : dans tout Unreal
+            self.assertEqual(playstation_support(d / "Jeu.exe"), "")
+            win = d / "Jeu" / "Binaries" / "Win64"
+            win.mkdir(parents=True)
+            (win / "Jeu-Win64-Shipping.exe").write_bytes(b"MZ DualSense")
+            self.assertIn("Jeu-Win64-Shipping.exe", playstation_support(d / "Jeu.exe"))
+            (d / "SDL2.dll").write_bytes(b"MZ")
+            self.assertEqual(playstation_support(d / "Jeu.exe"), "SDL2.dll")
+
+    def test_old_game_json_gets_auto(self):
         with tempfile.TemporaryDirectory() as t:
             g = library.create("Ancien", "/x/setup.exe", Path(t))
             data = json.loads((g.dir / "game.json").read_text())
-            del data["xinput_pad"]
+            del data["pad_mode"]
+            data["xinput_pad"] = False  # ancien réglage : ignoré, tout passe en automatique
             (g.dir / "game.json").write_text(json.dumps(data))
-            self.assertTrue(library.get(g.slug, Path(t)).xinput_pad)
+            self.assertEqual(library.get(g.slug, Path(t)).pad_mode, "auto")
 
 
 class TimeFmtTests(unittest.TestCase):

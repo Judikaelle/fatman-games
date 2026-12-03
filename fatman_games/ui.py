@@ -1424,10 +1424,15 @@ class Window(Adw.ApplicationWindow):
         args = Adw.EntryRow(title="Options de lancement du jeu", text=g.launch_args or "")
         args.set_tooltip_text("Passées au .exe, par exemple : -dx11 -skipintro")
         comp.add(args)
-        pad = Adw.SwitchRow(title="Manette vue comme une manette Xbox",
-                            subtitle="À couper pour un portage PlayStation qui gère la DualSense "
-                                     "(gâchettes adaptatives, gyroscope). Sans effet depuis Steam.",
-                            active=g.xinput_pad)
+        pad_modes = ["auto", "playstation", "xbox"]
+        why = proton.playstation_detected(g) if g.exe else ""
+        auto = ("Automatique — PlayStation (le jeu la gère)" if why
+                else "Automatique — Xbox (le jeu ne gère que les manettes Xbox)")
+        pad = Adw.ComboRow(title="Manette PlayStation", model=Gtk.StringList.new(
+            [auto, "PlayStation : DualSense native", "Xbox : vue comme une manette Xbox"]))
+        pad.set_subtitle("Native : boutons PlayStation et gâchettes adaptatives, si le jeu la gère. "
+                         "Xbox : marche partout, boutons Xbox à l'écran. Sans effet depuis Steam.")
+        pad.set_selected(pad_modes.index(g.pad_mode) if g.pad_mode in pad_modes else 0)
         comp.add(pad)
         env = Adw.EntryRow(title="Variables d'environnement", text=g.env or "")
         env.set_tooltip_text("Exemple : DXVK_HUD=fps PROTON_ENABLE_NVAPI=1")
@@ -1442,7 +1447,7 @@ class Window(Adw.ApplicationWindow):
             fresh.proton = str(protons[i - 1]) if i > 0 else ""
             fresh.launch_args = args.get_text().strip()
             fresh.env = env.get_text().strip()
-            fresh.xinput_pad = pad.get_active()
+            fresh.pad_mode = pad_modes[pad.get_selected()]
             fresh.save()
             self.toast(f"Réglages de {fresh.name} enregistrés (pris en compte au prochain lancement).")
         dlg.connect("closed", on_closed)

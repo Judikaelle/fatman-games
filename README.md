@@ -74,7 +74,7 @@ La page du jeu regroupe toutes les actions, dans l'ordre : le bandeau (Jouer ou 
 
 | Action | Effet |
 |---|---|
-| Réglages du jeu… | MangoHud, Gamescope, version de Proton, manette Xbox, options de lancement, variables d'environnement |
+| Réglages du jeu… | MangoHud, Gamescope, version de Proton, manette PlayStation, options de lancement, variables d'environnement |
 | Ajouter / Retirer / Mettre à jour (section Steam) | Raccourci « jeu non-Steam » avec la jaquette, pour Big Picture et la manette. Mettre à jour renvoie le nom, les images et le lancement vers le raccourci existant |
 | Annuler l'ajout / Annuler la mise à jour | Abandonne l'ajout (ou la mise à jour, pour un jeu déjà dans Steam) en attente ; Steam n'est pas touché et le raccourci existant reste |
 | Activité | Temps joué cette semaine et histogramme des 12 derniers mois (une fois qu'une partie a été notée) |
@@ -95,7 +95,7 @@ Le menu « ⋮ » de la carte ne garde que les actions courantes : Réglages…,
 - **MangoHud** : affiche les images par seconde, les températures et la charge.
 - **Gamescope** : lance le jeu dans une session Gamescope. Les options sont modifiables, par exemple `-f -W 2560 -H 1440 -r 240`.
 - **Version de Proton** : celle par défaut, ou n'importe quel Proton installé.
-- **Manette vue comme une manette Xbox** (activé par défaut) : hors Steam, Proton ouvre une DualSense ou une DualShock en HID brut et les jeux qui ne lisent que XInput ne la voient pas. Ce réglage ajoute `PROTON_PREFER_SDL=1` pour qu'elle apparaisse comme une manette Xbox. À couper pour un portage PlayStation qui gère lui-même la DualSense (gâchettes adaptatives, gyroscope). Sans effet quand le jeu est lancé depuis Steam : Steam Input s'en occupe.
+- **Manette PlayStation** (automatique par défaut) : hors Steam, Proton donne une DualSense ou une DualShock au jeu en HID brut. Un jeu qui la gère lui-même (bibliothèque `libScePad` de Sony, SDL, ou mention « DualSense » dans son .exe) la voit telle quelle : boutons PlayStation à l'écran, gâchettes adaptatives, vibrations. Un jeu qui ne lit que XInput ne la verrait pas du tout : en automatique, l'appli ajoute alors `PROTON_PREFER_SDL=1` pour qu'elle apparaisse comme une manette Xbox. On peut forcer l'un ou l'autre mode si la détection se trompe. Sans effet quand le jeu est lancé depuis Steam : Steam Input s'en occupe.
 - **Options de lancement** : arguments passés au `.exe`, par exemple `-dx11 -skipintro`.
 - **Variables d'environnement** : par exemple `DXVK_HUD=fps PROTON_ENABLE_NVAPI=1`.
 

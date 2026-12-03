@@ -40,7 +40,10 @@ class Game:
     mangohud: bool = False
     gamescope: bool = False
     gamescope_args: str = "-f"
-    xinput_pad: bool = True     # manette PlayStation présentée au jeu comme une manette Xbox (XInput)
+    # Manette PlayStation hors Steam : « auto » (DualSense native si le jeu la gère, sinon
+    # Xbox), « playstation » (HID brut, le jeu doit la gérer) ou « xbox » (XInput par SDL).
+    pad_mode: str = "auto"
+    pad_scan: str = ""          # « <exe>|<taille>|<raison> » : détection mise en cache
     installer: str = ""
     install_mode: str = ""      # « auto » (sans fenêtre) ou « window »
     queued_at: float = 0.0      # entrée dans la file d'installation (le plus petit passe en premier)
