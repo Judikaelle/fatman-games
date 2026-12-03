@@ -41,7 +41,7 @@ Facultatif : `mangohud` et `gamescope` pour les réglages correspondants, `notif
    - **Ajouter à Steam** (activée par défaut) : à la fin de l'installation, le jeu est ajouté à Steam avec sa jaquette et ses illustrations (voir plus bas).
 4. À la fin, tu reçois une **notification**. Si un `.exe` ressort nettement, il est retenu tout seul et le jeu est prêt. Sinon, l'appli te propose les candidats.
    La **musique de l'installateur est coupée**, fréquente dans les repacks, il **ne peut pas ouvrir son site web**, et la vérification QuickSFV et DirectX ne se lancent pas à la fin.
-5. Si l'installation automatique ne donne rien, la carte passe en **Échec**. *Journal d'installation* donne le détail, et **Réessayer avec la fenêtre** relance l'installateur normalement.
+5. Si l'installation automatique ne donne rien, la carte passe en **Échec**. *Journal d'installation* donne le détail, et **Réessayer avec la fenêtre** relance l'installateur normalement. Pas besoin d'attendre l'échec : pendant une installation automatique, **Passer en mode fenêtre** l'arrête et relance tout de suite l'installateur normalement.
 6. Le jeu apparaît en carte. Lance-le avec **Jouer** (sur la carte ou sur sa page), depuis le menu du bureau, ou depuis Steam.
 
 ### Dossier de téléchargements surveillé
