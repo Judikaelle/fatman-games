@@ -40,6 +40,8 @@ DEFAULTS = {
     # Bibliothèque : tri (library.SORTS) et filtre (library.FILTERS) retenus d'une fois sur l'autre.
     "sort": "recent",
     "filter": "all",
+    # Taille des jaquettes de la bibliothèque : "small", "medium" ou "large" (layout.COVER_SIZES).
+    "cover_size": "medium",
     # Dossier de téléchargements surveillé (installateurs déjà téléchargés par un autre outil) ; vide = désactivé.
     "watch_dir": "",
 }

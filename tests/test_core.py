@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fatman_games import config, disk, installqueue, library, proton, repack, saves, stats, watch  # noqa: E402
+from fatman_games import config, disk, installqueue, layout, library, proton, repack, saves, stats, watch  # noqa: E402
 from fatman_games.detect import (Candidate, dll_overrides, clean_name, find_executables, guess_name,  # noqa: E402
                                  installer_kind, obvious_exe, slugify)
 
@@ -1333,6 +1333,47 @@ class ThemeTests(unittest.TestCase):
                             ("card_bg_color", "#1e1826"), ("accent_bg_color", "#ff4f6d"),
                             ("accent_color", "#ff4f6d"), ("window_fg_color", "#f6f1f9")]:
             self.assertIn(f"@define-color {name} {value};", css)
+
+
+class LayoutTests(unittest.TestCase):
+    def test_columns_fill_width(self):
+        # 5*170 + 4*20 = 930 ≤ 1000 < 6 colonnes ; (1000 - 4*20) // 5 = 184
+        self.assertEqual(layout.grid_columns(1000, 170), (5, 184))
+        self.assertEqual(layout.grid_columns(1600, 140), (10, 142))
+
+    def test_columns_minimum_two(self):
+        cols, w = layout.grid_columns(200, 170)
+        self.assertEqual(cols, 2)
+        self.assertEqual(w, 110)                 # (200-20)/2 = 90 → plancher MIN_CARD
+
+    def test_cover_height_and_bucket(self):
+        self.assertEqual(layout.cover_height(180), 240)
+        self.assertEqual(layout.width_bucket(171), 180)
+        self.assertEqual(layout.width_bucket(180), 180)
+
+    def test_cover_size_unknown_falls_back(self):
+        self.assertEqual(layout.cover_size({"cover_size": "huge"}), "medium")
+        self.assertEqual(layout.cover_size({"cover_size": "small"}), "small")
+        self.assertEqual(layout.cover_size({}), "medium")
+
+    def test_cover_size_default_config(self):
+        self.assertEqual(config.DEFAULTS["cover_size"], "medium")
+
+    def test_status_tone(self):
+        G = lambda status: library.Game(slug="x", name="X", status=status)
+        self.assertEqual(layout.status_tone(G(library.READY), False, False, False), "muted")
+        self.assertEqual(layout.status_tone(G(library.INSTALLING), False, True, False), "progress")
+        self.assertEqual(layout.status_tone(G(library.FAILED), False, False, False), "todo")
+        self.assertEqual(layout.status_tone(G(library.NEEDS_EXE), False, False, False), "todo")
+        self.assertEqual(layout.status_tone(G(library.QUEUED), False, False, False), "todo")
+        self.assertEqual(layout.status_tone(G(library.INSTALLING), False, False, False), "todo")  # interrompue
+        self.assertEqual(layout.status_tone(G(library.READY), False, False, True), "progress")    # Patiente…
+
+    def test_install_cell_always_passes_filter(self):
+        self.assertTrue(layout.cell_visible("install", False, ""))
+        self.assertFalse(layout.cell_visible("install", True, "zelda"))   # masquée pendant une recherche
+        self.assertFalse(layout.cell_visible("game", False, ""))
+        self.assertTrue(layout.cell_visible("game", True, ""))
 
 
 if __name__ == "__main__":
