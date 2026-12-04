@@ -25,8 +25,8 @@ CSS = b"""
 @define-color accent_color #ff4f6d;
 @define-color accent_fg_color #ffffff;
 @define-color borders #2c2436;
-.brand { font-family: "Bowlby One", sans-serif; font-weight: 800; font-size: 22px; }
-.display { font-family: "Bowlby One", sans-serif; font-weight: 800; }
+.brand { font-family: "Bowlby One", sans-serif; font-weight: normal; font-size: 22px; }
+.display { font-family: "Bowlby One", sans-serif; font-weight: normal; }
 .library { padding: 24px 32px 32px 32px; }
 .hero { border-radius: 20px; box-shadow: 0 12px 32px alpha(black, 0.35); }
 .hero-scrim {
@@ -79,6 +79,20 @@ CSS = b"""
 .play-btn { border-radius: 999px; font-weight: 700; }
 .card-play { background: alpha(currentColor, 0.1); }
 .card-play:hover { background: @accent_bg_color; color: @accent_fg_color; }
+.app-header { background: #141019; box-shadow: none; border-bottom: none; }
+.pill {
+  border-radius: 999px; padding: 6px 16px; min-height: 0; font-weight: 700; font-size: 10pt;
+  background: #1e1826; color: #b3a9be; border: 1px solid #2c2436; box-shadow: none;
+}
+.pill:hover { color: #f6f1f9; }
+.pill:checked { background: #f6f1f9; color: #141019; border-color: #f6f1f9; }
+.round-btn { min-width: 36px; min-height: 36px; padding: 0; background: #1e1826; color: #f6f1f9; border: 1px solid #2c2436; }
+.round-btn.suggested-action { background: #ff4f6d; color: white; border-color: #ff4f6d; }
+.search-field { border-radius: 999px; background: #1e1826; border: 1px solid #2c2436; min-height: 36px; padding: 0 14px; }
+.kbd-hint {
+  color: #9a8fa6; font-size: 8.5pt; font-weight: 700; margin-right: 14px;
+  border: 1px solid #2c2436; border-radius: 6px; padding: 1px 6px;
+}
 """
 
 

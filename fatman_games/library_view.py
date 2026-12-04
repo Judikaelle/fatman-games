@@ -5,15 +5,18 @@ from pathlib import Path
 import gi
 
 gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gsk", "4.0")
 gi.require_version("Graphene", "1.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gdk, GdkPixbuf, GLib, Graphene, Gsk, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Graphene, Gsk, Gtk  # noqa: E402
 
-from .layout import cover_height, width_bucket  # noqa: E402
+from . import library  # noqa: E402
+from .layout import FILTER_PILLS, cover_height, width_bucket  # noqa: E402
 
 COVER_RADIUS = 14
+LOGO = Path(__file__).resolve().parent.parent / "data" / "fatman-games.svg"
 
 # (chemin, mtime, palier, échelle) -> texture. Pas de limite : les paliers sont peu nombreux.
 _CACHE: dict[tuple[str, float, int, int], Gdk.Texture] = {}
@@ -103,3 +106,63 @@ class FallbackCover(Gtk.Box):
 
     def set_card_width(self, width: int) -> None:
         self.set_size_request(width, cover_height(width))
+
+
+def _round_button(icon: str, tooltip: str, action: str) -> Gtk.Button:
+    btn = Gtk.Button(icon_name=icon, tooltip_text=tooltip, action_name=action, valign=Gtk.Align.CENTER)
+    btn.add_css_class("circular")
+    btn.add_css_class("round-btn")
+    return btn
+
+
+def build_header(win) -> tuple[Gtk.Widget, Gtk.SearchEntry, dict[str, Gtk.ToggleButton]]:
+    """En-tête de la bibliothèque : logo, filtres en pastilles, recherche, actions rondes.
+    Renvoie (en-tête, champ de recherche, pastilles par clé de filtre)."""
+    header = Adw.HeaderBar(show_title=False)
+    header.add_css_class("app-header")
+
+    brand = Gtk.Box(spacing=10, valign=Gtk.Align.CENTER)
+    if LOGO.is_file():
+        logo = Gtk.Image.new_from_file(str(LOGO))
+        logo.set_pixel_size(36)
+        brand.append(logo)
+    brand.append(Gtk.Label(label="FatMan", css_classes=["brand"]))
+    header.pack_start(brand)
+
+    pills_box = Gtk.Box(spacing=8, margin_start=18, valign=Gtk.Align.CENTER)
+    pills: dict[str, Gtk.ToggleButton] = {}
+    first = None
+    for key, label in FILTER_PILLS.items():
+        pill = Gtk.ToggleButton(label=label, action_name="win.filter", tooltip_text=library.FILTERS[key])
+        pill.set_action_target_value(GLib.Variant("s", key))
+        pill.add_css_class("pill")
+        if first is None:
+            first = pill
+        else:
+            pill.set_group(first)
+        pills[key] = pill
+        pills_box.append(pill)
+    header.pack_start(pills_box)
+
+    # pack_end empile de droite à gauche : ordre inverse de l'affichage.
+    more = Gio.Menu()
+    more.append("Actualiser", "win.refresh")
+    more.append("Mettre à jour tous les jeux dans Steam", "win.steam-update-all")
+    menu_btn = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=more, tooltip_text="Plus",
+                              valign=Gtk.Align.CENTER, css_classes=["circular", "round-btn"])
+    header.pack_end(menu_btn)
+    header.pack_end(_round_button("preferences-system-symbolic", "Préférences", "win.preferences"))
+    header.pack_end(_round_button("view-statistics-symbolic", "Statistiques", "win.stats"))
+    install = _round_button("list-add-symbolic", "Installer un jeu", "win.install")
+    install.add_css_class("suggested-action")
+    header.pack_end(install)
+
+    search = Gtk.SearchEntry(placeholder_text="Rechercher un jeu", width_chars=26, valign=Gtk.Align.CENTER)
+    search.add_css_class("search-field")
+    hint = Gtk.Label(label="Ctrl F", css_classes=["kbd-hint"], halign=Gtk.Align.END, valign=Gtk.Align.CENTER,
+                     can_target=False)
+    search.connect("changed", lambda e: hint.set_visible(not e.get_text()))
+    overlay = Gtk.Overlay(child=search, valign=Gtk.Align.CENTER, margin_end=8)
+    overlay.add_overlay(hint)
+    header.set_title_widget(overlay)
+    return header, search, pills

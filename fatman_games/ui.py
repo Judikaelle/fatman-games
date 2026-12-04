@@ -94,29 +94,9 @@ class Window(Adw.ApplicationWindow):
         self.detail_page = None
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar()
-        add = Gtk.Button()
-        add.set_child(Adw.ButtonContent(icon_name="list-add-symbolic", label="Installer un jeu"))
-        add.add_css_class("suggested-action")
-        add.connect("clicked", self._pick_installer)
-        header.pack_start(add)
-        self.search = Gtk.SearchEntry(placeholder_text="Rechercher un jeu", width_chars=28)
+        header, self.search, self.pills = library_view.build_header(self)
         self.search.connect("search-changed", self._on_search)
         self.search.connect("stop-search", lambda e: e.set_text(""))
-        header.set_title_widget(self.search)
-        refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Actualiser")
-        refresh.connect("clicked", lambda *_: self.refresh())
-        header.pack_end(refresh)
-        main_menu = Gio.Menu()
-        prefs_section = Gio.Menu()
-        prefs_section.append("Statistiques", "win.stats")
-        prefs_section.append("Préférences", "win.preferences")
-        main_menu.append_section(None, prefs_section)
-        steam_section = Gio.Menu()
-        steam_section.append("Mettre à jour tous les jeux dans Steam", "win.steam-update-all")
-        main_menu.append_section(None, steam_section)
-        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=main_menu,
-                                       tooltip_text="Menu"))
         view.add_top_bar(header)
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
@@ -143,7 +123,7 @@ class Window(Adw.ApplicationWindow):
         self.sort_key = cfg["sort"] if cfg["sort"] in library.SORTS else "recent"
         self.filter_key = cfg["filter"] if cfg["filter"] in library.FILTERS else "all"
         self.section.append(Gtk.MenuButton(icon_name="view-sort-descending-symbolic", menu_model=self._sort_menu(),
-                                           tooltip_text="Trier et filtrer", css_classes=["flat"]))
+                                           tooltip_text="Trier", css_classes=["flat"]))
         lib = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["library"])
         lib.append(self.hero_slot)
         # « À installer » : installateurs complets repérés dans le dossier surveillé.
@@ -313,8 +293,7 @@ class Window(Adw.ApplicationWindow):
 
     def _sort_menu(self) -> Gio.Menu:
         menu = Gio.Menu()
-        for title, action, options in [("Trier par", "win.sort", library.SORTS),
-                                       ("Afficher", "win.filter", library.FILTERS)]:
+        for title, action, options in [("Trier par", "win.sort", library.SORTS)]:
             section = Gio.Menu()
             for key, label in options.items():
                 item = Gio.MenuItem.new(label, None)
