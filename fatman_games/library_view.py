@@ -8,16 +8,13 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
-gi.require_version("Gsk", "4.0")
-gi.require_version("Graphene", "1.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Graphene, Gsk, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from . import installqueue, library, timefmt  # noqa: E402
 from .detect import human_size  # noqa: E402
 from .layout import FILTER_PILLS, GUTTER, MIN_CARD, cover_height, grid_columns, status_tone, width_bucket  # noqa: E402
 
-COVER_RADIUS = 14
 LOGO = Path(__file__).resolve().parent.parent / "data" / "fatman-games.svg"
 
 # Une seule texture par (chemin, échelle) : le dernier palier demandé. Un redimensionnement ne fait
@@ -87,6 +84,10 @@ class CoverArt(Gtk.Widget):
         self._bucket = None
         self._scale = None
         self._texture = None
+        # Coins arrondis par le CSS (.cover-art) : le rognage « overflow » de GTK s'applique aussi
+        # à ce que dessine do_snapshot, sans Gsk.RoundedRect, dont le rognage ne dessinait rien.
+        self.add_css_class("cover-art")
+        self.set_overflow(Gtk.Overflow.HIDDEN)
 
     def set_card_width(self, width: int) -> None:
         if width != self._width:
@@ -106,11 +107,7 @@ class CoverArt(Gtk.Widget):
             self._texture = cover_texture(self.path, self._width, scale)
         if not self._texture:
             return
-        w, h = self.get_width(), self.get_height()
-        rect = Graphene.Rect().init(0, 0, w, h)
-        snapshot.push_rounded_clip(Gsk.RoundedRect().init_from_rect(rect, COVER_RADIUS))
-        self._texture.snapshot(snapshot, w, h)
-        snapshot.pop()
+        self._texture.snapshot(snapshot, self.get_width(), self.get_height())
 
 
 class FallbackCover(Gtk.Overlay):

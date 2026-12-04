@@ -35,7 +35,8 @@ CSS = b"""
 @define-color borders #2c2436;
 .brand { font-family: "Bowlby One", sans-serif; font-weight: normal; font-size: 22px; }
 .display { font-family: "Bowlby One", sans-serif; font-weight: normal; }
-.library { padding: 24px 32px 32px 32px; }
+.library { padding: 32px 48px 48px 48px; }
+.cover-art { border-radius: 14px; }
 .hero { border-radius: 20px; box-shadow: 0 12px 32px alpha(black, 0.35); }
 .hero-scrim {
   background: linear-gradient(to top, alpha(black, 0.88), alpha(black, 0.45) 45%, alpha(black, 0) 80%);
@@ -129,7 +130,7 @@ CSS = b"""
 .badge.warn { background: alpha(#c64600, 0.9); }
 .badge.live { background: alpha(#26a269, 0.92); }
 .badge.error { background: alpha(#c01c28, 0.92); }
-.app-header { background: #141019; box-shadow: none; border-bottom: none; }
+.app-header { background: #141019; box-shadow: none; border-bottom: none; padding: 10px 20px 4px 20px; }
 .pill {
   border-radius: 999px; padding: 6px 16px; min-height: 0; font-weight: 700; font-size: 10pt;
   background: #1e1826; color: #b3a9be; border: 1px solid #2c2436; box-shadow: none;
