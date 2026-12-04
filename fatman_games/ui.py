@@ -12,7 +12,7 @@ gi.require_version("Adw", "1")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
-from . import APP_ID, APP_NAME, audio, config, covers, desktop, disk, installqueue, library, proton, repack, saves, steam, steamsync, theme, timefmt, watch  # noqa: E402
+from . import APP_ID, APP_NAME, audio, config, covers, desktop, disk, installqueue, library, library_view, proton, repack, saves, steam, steamsync, theme, timefmt, watch  # noqa: E402
 from .pages import cover_picker, detail, preferences, stats as stats_page  # noqa: E402
 from .detect import find_executables, guess_name, human_size, installer_kind, obvious_exe  # noqa: E402
 
@@ -27,7 +27,7 @@ def _date(ts: float) -> str:
     return time.strftime("%d/%m/%Y", time.localtime(ts)) if ts else ""
 
 
-CARD_W, CARD_H = 200, 300
+CARD_W = 170  # provisoire : la largeur deviendra dynamique avec la grille
 
 
 def _hero_texture(g: library.Game, scale: int = 1):
@@ -51,36 +51,6 @@ def _hero_texture(g: library.Game, scale: int = 1):
         return Gdk.Texture.new_from_bytes(GLib.Bytes.new(buf.getvalue()))
     except Exception:  # Pillow absent ou image illisible : pas de bandeau
         return None
-
-
-def _cover_texture(path: Path, scale: int = 1):
-    """Jaquette recadrée et réduite à la taille exacte de la carte (sinon elle étire la grille)."""
-    try:
-        pb = GdkPixbuf.Pixbuf.new_from_file(str(path))
-    except GLib.Error:
-        return None
-    w, h = CARD_W * scale, CARD_H * scale
-    k = max(w / pb.get_width(), h / pb.get_height())
-    sw, sh = max(w, round(pb.get_width() * k)), max(h, round(pb.get_height() * k))
-    pb = pb.scale_simple(sw, sh, GdkPixbuf.InterpType.BILINEAR)
-    pb = pb.new_subpixbuf((sw - w) // 2, (sh - h) // 2, w, h)
-    return Gdk.Texture.new_for_pixbuf(pb)
-
-
-class _CoverArt(Gtk.Widget):
-    """Jaquette à la taille exacte de la carte. Un Gtk.Picture annonce la taille de son image comme
-    largeur naturelle : en double résolution (écran HiDPI), chaque carte prenait 400 px dans la grille."""
-
-    def __init__(self, texture):
-        super().__init__()
-        self.texture = texture
-
-    def do_measure(self, orientation, for_size):
-        n = CARD_W if orientation == Gtk.Orientation.HORIZONTAL else CARD_H
-        return n, n, -1, -1
-
-    def do_snapshot(self, snapshot):
-        self.texture.snapshot(snapshot, self.get_width(), self.get_height())
 
 
 def _steam_done_text(games, updating) -> str:
@@ -576,24 +546,11 @@ class Window(Adw.ApplicationWindow):
         threading.Thread(target=work, daemon=True).start()
 
     def _cover(self, g: library.Game) -> Gtk.Widget:
-        tex = _cover_texture(g.cover, self.get_scale_factor()) if g.cover.exists() else None
-        if tex:
-            pic = _CoverArt(tex)
-            pic.add_css_class("cover")
-            return pic
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
-                      valign=Gtk.Align.FILL, halign=Gtk.Align.FILL)
-        box.add_css_class("cover-fallback")
-        box.set_size_request(CARD_W, CARD_H)
-        img = (Gtk.Image.new_from_file(str(g.icon)) if g.icon.exists()
-               else Gtk.Image.new_from_icon_name("applications-games-symbolic"))
-        img.set_pixel_size(96)
-        img.set_vexpand(True)
-        img.set_valign(Gtk.Align.END)
-        box.append(img)
-        lbl = Gtk.Label(label=g.name, wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=12,
-                        vexpand=True, valign=Gtk.Align.START, margin_start=12, margin_end=12)
-        box.append(lbl)
+        if g.cover.exists():
+            if library_view.cover_texture(g.cover, CARD_W, self.get_scale_factor()):  # image lisible ?
+                return library_view.CoverArt(g.cover, CARD_W)
+        box = library_view.FallbackCover(g.name, g.icon)
+        box.set_card_width(CARD_W)
         return box
 
     def _card(self, g: library.Game) -> Gtk.Widget:
