@@ -22,10 +22,6 @@ STALL_SECONDS = 600
 STALL_HARD_SECONDS = 7200
 
 
-def _date(ts: float) -> str:
-    return time.strftime("%d/%m/%Y", time.localtime(ts)) if ts else ""
-
-
 def _steam_done_text(games, updating) -> str:
     """Message après passage dans Steam ; `updating` : slugs déjà dans Steam avant (mise à jour)."""
     ups = sum(g.slug in updating for g in games)

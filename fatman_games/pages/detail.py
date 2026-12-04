@@ -113,7 +113,6 @@ def _header(win, page, g: library.Game) -> Gtk.Widget:
 
 
 def _facts(g: library.Game) -> Gtk.Widget:
-    from ..ui import _date
     facts = []
     if g.status == library.QUEUED:
         facts.append(installqueue.position_label(installqueue.position(g.dir.parent, g.slug)).replace(
@@ -123,7 +122,7 @@ def _facts(g: library.Game) -> Gtk.Widget:
     if g.last_played:
         facts.append(f"Dernière partie {timefmt.since(g.last_played)}")
     if g.installed_at:
-        facts.append(f"Installé le {_date(g.installed_at)}")
+        facts.append(f"Installé le {timefmt.date(g.installed_at)}")
     if g.disk_size:
         facts.append(f"{human_size(g.disk_size)} sur le disque")
     facts.append(f"Proton : {Path(g.proton).name}" if g.proton

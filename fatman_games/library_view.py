@@ -63,7 +63,6 @@ class CoverArt(Gtk.Widget):
         self._bucket = None
         self._scale = None
         self._texture = None
-        self.add_css_class("cover")
 
     def set_card_width(self, width: int) -> None:
         if width != self._width:
@@ -435,8 +434,7 @@ class GameCard(Gtk.Box):
             if g.steam_pending:
                 badge("Mise à jour Steam en attente" if g.steam_shortcut else "En attente de Steam", "warn")
             status.set_label(timefmt.card_line(g.playtime, g.last_played))
-            from .ui import _date
-            tip = f"Installé le {_date(g.installed_at)}"
+            tip = f"Installé le {timefmt.date(g.installed_at)}"
             status.set_tooltip_text(f"{tip} · {human_size(g.disk_size)}" if g.disk_size else tip)
             if g.status == library.READY:
                 round_button("media-playback-start-symbolic", "play", "Jouer", "cover-play")
@@ -456,6 +454,7 @@ class GameCard(Gtk.Box):
         menu_click = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
         menu_click.connect("pressed", self._on_menu_click)
         self.add_controller(menu_click)
+        self.connect("unrealize", lambda *_: self._cancel_detail())  # carte retirée : pas de page fantôme
 
     def set_card_width(self, width: int) -> None:
         self.set_size_request(width, -1)
@@ -479,6 +478,8 @@ class GameCard(Gtk.Box):
             self._cancel_detail()
             if self.game.status == library.READY and slug not in self.win.running:
                 self.win.activate_action("win.play", GLib.Variant("s", slug))
+            else:
+                self.win.show_detail(slug)  # rien à lancer : le double-clic ouvre la page
 
     def _open_detail(self) -> bool:
         self._detail_timer = 0

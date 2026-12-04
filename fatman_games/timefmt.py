@@ -6,6 +6,11 @@ MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "ao�
           "septembre", "octobre", "novembre", "décembre"]
 
 
+def date(ts: float) -> str:
+    """« 04/12/2026 » ; chaîne vide sans date."""
+    return time.strftime("%d/%m/%Y", time.localtime(ts)) if ts else ""
+
+
 def since(ts: float, now: float | None = None) -> str:
     """« aujourd'hui », « hier », « il y a 3 jours », « le 4 novembre » (année si différente)."""
     now = now or time.time()

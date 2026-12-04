@@ -512,6 +512,12 @@ class PadTests(unittest.TestCase):
 
 
 class TimeFmtTests(unittest.TestCase):
+    def test_date(self):
+        from fatman_games.timefmt import date
+        self.assertEqual(date(0), "")
+        ts = time.mktime((2026, 12, 4, 15, 30, 0, 0, 0, -1))
+        self.assertEqual(date(ts), "04/12/2026")
+
     def test_duration(self):
         from fatman_games.timefmt import duration
         self.assertEqual(duration(45 * 60), "45 min")
