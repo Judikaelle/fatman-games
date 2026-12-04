@@ -32,9 +32,7 @@ CSS = b"""
 .hero-scrim {
   background: linear-gradient(to top, alpha(black, 0.88), alpha(black, 0.45) 45%, alpha(black, 0) 80%);
 }
-.hero-kicker { color: alpha(white, 0.75); font-size: 10.5pt; font-weight: 600; }
 .hero-title { color: white; font-size: 26pt; font-weight: 800; letter-spacing: -0.5px; }
-.hero-sub { color: alpha(white, 0.8); font-size: 10.5pt; }
 .hero-play { border-radius: 999px; font-weight: 800; font-size: 12pt; padding: 10px 28px; }
 .hero-card { background: #1e1826; border-radius: 24px; padding: 28px 32px; box-shadow: 0 12px 32px alpha(black, 0.35); }
 .hero-pill { background: alpha(#ff4f6d, 0.16); color: #ff9db0; border-radius: 999px; padding: 4px 14px;
@@ -58,26 +56,58 @@ CSS = b"""
   outline: none;
   padding: 0;
 }
-.game-grid > flowboxchild:focus-visible .game-card { outline: 2px solid @accent_color; outline-offset: 3px; }
-.game-card {
-  background: alpha(@card_bg_color, 0.85);
-  border-radius: 16px;
-  padding: 0 0 12px 0;
-  box-shadow: 0 1px 3px alpha(black, 0.25);
-  transition: transform 160ms ease, box-shadow 160ms ease;
+.section-bar { margin-top: 28px; margin-bottom: 14px; }
+.section-bar .section-title, .section-bar .section-count { margin-top: 0; margin-bottom: 0; }
+.card-cover { border-radius: 14px; }
+.game-card:hover .card-cover,
+.game-grid > flowboxchild:focus-visible .card-cover {
+  outline: 2.5px solid #ff4f6d; outline-offset: 3px;
 }
-.game-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 10px 28px alpha(black, 0.45);
-}
-.cover { border-radius: 16px 16px 0 0; }
 .cover-fallback {
-  border-radius: 16px 16px 0 0;
+  border-radius: 14px;
   background: linear-gradient(160deg, #e8507a, #5b2a86);
 }
 .cover-fallback label { color: white; font-weight: 800; font-size: 15pt; }
-.card-title { font-weight: 700; font-size: 10.5pt; }
-.card-sub { font-size: 9pt; opacity: 0.65; }
+.card-name { color: #f6f1f9; font-weight: 800; font-size: 10.5pt; }
+.card-status { font-size: 9pt; }
+.status-muted { color: #9a8fa6; }
+.status-progress { color: #ffb547; }
+.status-todo { color: #ff9db0; }
+.cover-play, .cover-action {
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+.game-card:hover .cover-play, .game-card:hover .cover-action,
+.game-card:focus-within .cover-play, .game-card:focus-within .cover-action,
+.game-grid > flowboxchild:focus-visible .cover-play,
+.game-grid > flowboxchild:focus-visible .cover-action { opacity: 1; }
+.cover-play {
+  min-width: 56px; min-height: 56px; padding: 0; color: white; border: none;
+  background: linear-gradient(120deg, #ff9a4d, #ff4f6d 55%, #d9338f);
+  box-shadow: 0 6px 18px alpha(black, 0.45);
+}
+.cover-stop {
+  min-width: 56px; min-height: 56px; padding: 0; color: #f6f1f9; border: 1px solid #2c2436;
+  background: alpha(#141019, 0.85); box-shadow: 0 6px 18px alpha(black, 0.45);
+}
+.cover-action > button {
+  min-width: 32px; min-height: 32px; padding: 0; color: white; background: alpha(#141019, 0.72);
+}
+.cover-button {
+  border-radius: 999px; padding: 4px 12px; min-height: 0; font-weight: 700; font-size: 9.5pt;
+  color: #141019; background: #ff9db0; box-shadow: none;
+}
+.cover-button:hover { background: #ffb3c2; }
+.grad-progress > trough { min-height: 4px; border-radius: 999px; background: alpha(black, 0.55); }
+.grad-progress > trough > progress {
+  min-height: 4px; border-radius: 999px;
+  background-image: linear-gradient(120deg, #ff9a4d, #ff4f6d 55%, #d9338f);
+}
+.install-cell {
+  border: 2px dashed #2c2436; border-radius: 14px; color: #9a8fa6; font-weight: 700;
+}
+.game-grid > flowboxchild:hover .install-cell { color: #f6f1f9; border-color: #ff4f6d; }
+.game-grid > flowboxchild:focus-visible .install-cell { outline: 2.5px solid #ff4f6d; outline-offset: 3px; }
 .badge {
   background: alpha(black, 0.65); color: white;
   border-radius: 999px; padding: 4px 10px; font-size: 9pt; font-weight: 700;
@@ -85,10 +115,6 @@ CSS = b"""
 .badge.warn { background: alpha(#c64600, 0.9); }
 .badge.live { background: alpha(#26a269, 0.92); }
 .badge.error { background: alpha(#c01c28, 0.92); }
-.card-menu { min-width: 24px; min-height: 24px; padding: 0; }
-.play-btn { border-radius: 999px; font-weight: 700; }
-.card-play { background: alpha(currentColor, 0.1); }
-.card-play:hover { background: @accent_bg_color; color: @accent_fg_color; }
 .app-header { background: #141019; box-shadow: none; border-bottom: none; }
 .pill {
   border-radius: 999px; padding: 6px 16px; min-height: 0; font-weight: 700; font-size: 10pt;

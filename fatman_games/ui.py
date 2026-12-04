@@ -9,9 +9,9 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
-from . import APP_ID, APP_NAME, audio, config, covers, desktop, disk, installqueue, library, library_view, proton, repack, saves, steam, steamsync, theme, timefmt, watch  # noqa: E402
+from . import APP_ID, APP_NAME, audio, config, covers, desktop, disk, installqueue, layout, library, library_view, proton, repack, saves, steam, steamsync, theme, watch  # noqa: E402
 from .pages import cover_picker, detail, preferences, stats as stats_page  # noqa: E402
 from .detect import find_executables, guess_name, human_size, installer_kind, obvious_exe  # noqa: E402
 
@@ -24,9 +24,6 @@ STALL_HARD_SECONDS = 7200
 
 def _date(ts: float) -> str:
     return time.strftime("%d/%m/%Y", time.localtime(ts)) if ts else ""
-
-
-CARD_W = 170  # provisoire : la largeur deviendra dynamique avec la grille
 
 
 def _steam_done_text(games, updating) -> str:
@@ -83,24 +80,31 @@ class Window(Adw.ApplicationWindow):
             description="Glisse un setup.exe dans cette fenêtre,\nou clique sur « Installer un jeu ».",
         )
         self.stack.add_named(self.empty, "empty")
-        self.grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
-                                activate_on_single_click=False,
-                                valign=Gtk.Align.START, halign=Gtk.Align.START, column_spacing=24, row_spacing=26,
-                                min_children_per_line=2, max_children_per_line=12)
-        self.grid.add_css_class("game-grid")
-        self.grid.connect("child-activated", lambda _g, child: self.show_detail(child.game_slug))
-        self.grid.set_filter_func(self._filter)
-        # Bandeau « Reprendre » (dernier jeu lancé), puis toute la bibliothèque.
-        self.hero_slot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.section = Gtk.Box(spacing=10)
-        self.section.append(Gtk.Label(label="Bibliothèque", xalign=0, css_classes=["section-title"]))
-        self.count = Gtk.Label(xalign=0, css_classes=["section-count"])
-        self.section.append(self.count)
         cfg = config.load()
         self.sort_key = cfg["sort"] if cfg["sort"] in library.SORTS else "recent"
         self.filter_key = cfg["filter"] if cfg["filter"] in library.FILTERS else "all"
-        self.section.append(Gtk.MenuButton(icon_name="view-sort-descending-symbolic", menu_model=self._sort_menu(),
-                                           tooltip_text="Trier", css_classes=["flat"]))
+        self.cover_key = layout.cover_size(cfg)
+        # Clics et clavier sont gérés par chaque case (simple/double clic, Entrée, Espace) :
+        # pas de « child-activated », qui doublerait l'action.
+        self.grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                                activate_on_single_click=False, valign=Gtk.Align.START, halign=Gtk.Align.FILL,
+                                column_spacing=layout.GUTTER, row_spacing=layout.ROW_GAP)
+        self.grid.add_css_class("game-grid")
+        self.grid.set_filter_func(self._filter)
+        self.grid_host = library_view.GridHost(self.grid, layout.COVER_SIZES[self.cover_key][1])
+        # Bandeau « Reprendre » (dernier jeu lancé), puis toute la bibliothèque.
+        self.hero_slot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.section = Gtk.Box(spacing=10, css_classes=["section-bar"])
+        self.section.append(Gtk.Label(label="Bibliothèque", xalign=0, valign=Gtk.Align.CENTER,
+                                      css_classes=["section-title"]))
+        self.count = Gtk.Label(xalign=0, hexpand=True, valign=Gtk.Align.CENTER, css_classes=["section-count"])
+        self.section.append(self.count)
+        self.sort_btn = Gtk.MenuButton(label=library.SORTS[self.sort_key], menu_model=self._sort_menu(),
+                                       tooltip_text="Trier", valign=Gtk.Align.CENTER, css_classes=["flat"])
+        self.section.append(self.sort_btn)
+        self.section.append(Gtk.MenuButton(label="Taille", menu_model=self._size_menu(),
+                                           tooltip_text="Taille des jaquettes", valign=Gtk.Align.CENTER,
+                                           css_classes=["flat"]))
         lib = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["library"])
         lib.append(self.hero_slot)
         # « À installer » : installateurs complets repérés dans le dossier surveillé.
@@ -110,11 +114,11 @@ class Window(Adw.ApplicationWindow):
         self.todo_box.append(self.todo_list)
         lib.append(self.todo_box)
         lib.append(self.section)
-        lib.append(self.grid)
+        lib.append(self.grid_host)
         self.disk_label = Gtk.Label(xalign=0, margin_top=18, css_classes=["section-count"])
         lib.append(self.disk_label)
-        self.stack.add_named(Gtk.ScrolledWindow(child=Adw.Clamp(child=lib, maximum_size=1280,
-                                                                tightening_threshold=1280),
+        self.stack.add_named(Gtk.ScrolledWindow(child=Adw.Clamp(child=lib, maximum_size=1600,
+                                                                tightening_threshold=1600),
                                                 vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER), "list")
         view.set_content(self.stack)
         self.nav = Adw.NavigationView()
@@ -153,7 +157,8 @@ class Window(Adw.ApplicationWindow):
         stats_act.connect("activate", lambda *_: self.show_stats())
         self.add_action(stats_act)
 
-        for name, value, cb in [("sort", self.sort_key, self._set_sort), ("filter", self.filter_key, self._set_filter)]:
+        for name, value, cb in [("sort", self.sort_key, self._set_sort), ("filter", self.filter_key, self._set_filter),
+                                ("cover-size", self.cover_key, self._set_cover_size)]:
             act = Gio.SimpleAction.new_stateful(name, GLib.VariantType.new("s"), GLib.Variant("s", value))
             act.connect("activate", lambda a, p, cb=cb: cb(a, p.get_string()))
             self.add_action(act)
@@ -279,9 +284,26 @@ class Window(Adw.ApplicationWindow):
             menu.append_section(title, section)
         return menu
 
+    def _size_menu(self) -> Gio.Menu:
+        menu = Gio.Menu()
+        for key, (label, _base) in layout.COVER_SIZES.items():
+            item = Gio.MenuItem.new(label, None)
+            item.set_action_and_target_value("win.cover-size", GLib.Variant("s", key))
+            menu.append_item(item)
+        return menu
+
+    def _set_cover_size(self, action, key: str) -> None:
+        if key not in layout.COVER_SIZES:
+            return
+        action.set_state(GLib.Variant("s", key))
+        self.cover_key = key
+        config.set_value("cover_size", key)
+        self.grid_host.set_base(layout.COVER_SIZES[key][1])
+
     def _set_sort(self, action, key: str) -> None:
         action.set_state(GLib.Variant("s", key))
         self.sort_key = key
+        self.sort_btn.set_label(library.SORTS[key])
         config.set_value("sort", key)
         self.refresh()
 
@@ -292,12 +314,20 @@ class Window(Adw.ApplicationWindow):
         self.refresh()
 
     def _filter(self, child) -> bool:
-        """Recherche et filtre d'affichage, combinés."""
+        """Recherche et filtre d'affichage, combinés ; la case « Installer un jeu » reste hors recherche."""
         q = self.search.get_text().strip().lower()
-        if q and q not in getattr(child, "game_name", "").lower():
-            return False
+        kind = getattr(child, "cell_kind", "game")
         game = getattr(child, "game", None)
-        return game is None or library.matches(game, self.filter_key)
+        matches = ((not q or q in getattr(child, "game_name", "").lower())
+                   and (game is None or library.matches(game, self.filter_key)))
+        return layout.cell_visible(kind, matches, q)
+
+    def _on_install_key(self, _ctl, keyval, _keycode, _state, child) -> bool:
+        """Entrée ou Espace sur la case « Installer un jeu »."""
+        if self.get_focus() is child and keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
+            self.activate_action("win.install", None)
+            return True
+        return False
 
     def _on_card_key(self, _ctl, keyval, _keycode, _state, child) -> bool:
         """Entrée : jouer (si le jeu est prêt et arrêté), sinon sa page. Espace : sa page."""
@@ -328,7 +358,8 @@ class Window(Adw.ApplicationWindow):
         games = library.sort_games(library.all_games(root), self.sort_key)
         self.queue_pos = {x.slug: i for i, x in enumerate(installqueue.waiting(root), 1)}
         for g in games:
-            child = Gtk.FlowBoxChild(child=self._card(g))
+            child = Gtk.FlowBoxChild(child=library_view.build_card(self, g))
+            child.cell_kind = "game"
             child.game_name = g.name
             child.game_slug = g.slug
             child.game = g
@@ -336,8 +367,12 @@ class Window(Adw.ApplicationWindow):
             keys.connect("key-pressed", self._on_card_key, child)
             child.add_controller(keys)
             self.grid.append(child)
-        # Largeur naturelle = autant de cartes que de jeux : la grille reste serrée.
-        self.grid.set_max_children_per_line(max(2, min(12, len(games))))
+        install = Gtk.FlowBoxChild(child=library_view.build_install_cell(self))
+        install.cell_kind = "install"
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self._on_install_key, install)
+        install.add_controller(keys)
+        self.grid.append(install)
         self._update_count()
         self._update_disk_footer(games)
         self._show_hero(games)
@@ -420,7 +455,7 @@ class Window(Adw.ApplicationWindow):
         n = 0
         child = self.grid.get_first_child()
         while child:
-            n += self._filter(child)
+            n += getattr(child, "cell_kind", "game") == "game" and self._filter(child)
             child = child.get_next_sibling()
         if q:
             self.count.set_label("aucun résultat" if n == 0 else f"{n} résultat" + ("s" if n > 1 else ""))
@@ -470,14 +505,6 @@ class Window(Adw.ApplicationWindow):
             return False
         threading.Thread(target=work, daemon=True).start()
 
-    def _cover(self, g: library.Game) -> Gtk.Widget:
-        if g.cover.exists():
-            if library_view.cover_texture(g.cover, CARD_W, self.get_scale_factor()):  # image lisible ?
-                return library_view.CoverArt(g.cover, CARD_W)
-        box = library_view.FallbackCover(g.name, g.icon)
-        box.set_card_width(CARD_W)
-        return box
-
     def _game_menu(self, g: library.Game) -> Gio.Menu:
         """Menu des actions d'un jeu (carte et bandeau)."""
         target = GLib.Variant("s", g.slug)
@@ -509,108 +536,6 @@ class Window(Adw.ApplicationWindow):
                 sec.append_item(item)
             menu.append_section(None, sec)
         return menu
-
-    def _card(self, g: library.Game) -> Gtk.Widget:
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, width_request=CARD_W,
-                       halign=Gtk.Align.CENTER, valign=Gtk.Align.START)
-        card.add_css_class("game-card")
-        card.set_overflow(Gtk.Overflow.HIDDEN)
-
-        overlay = Gtk.Overlay(child=self._cover(g))
-        card.append(overlay)
-
-        def badge(text, kind=None, spinner=False):
-            # En bas de la jaquette : le haut porte souvent le logo du jeu.
-            b = Gtk.Box(spacing=6, halign=Gtk.Align.START, valign=Gtk.Align.END,
-                        margin_bottom=10, margin_start=10)
-            b.add_css_class("badge")
-            if kind:
-                b.add_css_class(kind)
-            if spinner:
-                b.append(Adw.Spinner())
-            b.append(Gtk.Label(label=text))
-            overlay.add_overlay(b)
-
-        target = GLib.Variant("s", g.slug)
-        menu = self._game_menu(g)
-        # Le menu va à côté du nom, sous la jaquette, pour ne rien cacher de l'image.
-        mb = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu, valign=Gtk.Align.CENTER,
-                            tooltip_text="Plus d'actions")
-        mb.add_css_class("flat")
-        mb.add_css_class("circular")
-        mb.add_css_class("card-menu")
-
-        title = Gtk.Label(label=g.name, xalign=0, ellipsize=3, tooltip_text=g.name,
-                          max_width_chars=1, hexpand=True, wrap=True, lines=2,
-                          wrap_mode=Pango.WrapMode.WORD_CHAR)
-        title.add_css_class("card-title")
-        head = Gtk.Box(spacing=2, margin_start=12, margin_end=6, margin_top=4)
-        head.append(title)
-        head.append(mb)
-        card.append(head)
-        # Ligne d'état : petite horloge (visible seulement si le jeu a du temps de jeu) + libellé.
-        clock = Gtk.Image(icon_name="preferences-system-time-symbolic", pixel_size=16, visible=False)
-        clock.add_css_class("card-sub")
-        sub = Gtk.Label(xalign=0, ellipsize=3, hexpand=True, max_width_chars=1)
-        sub.add_css_class("card-sub")
-        subrow = Gtk.Box(spacing=5, margin_start=14, margin_end=14)
-        subrow.append(clock)
-        subrow.append(sub)
-        card.append(subrow)
-
-        def button(label, action, css="suggested-action", icon=None):
-            b = Gtk.Button(action_name=f"win.{action}", action_target=target,
-                           margin_start=12, margin_end=12, margin_top=4)
-            b.set_child(Adw.ButtonContent(label=label, icon_name=icon or "", can_shrink=True))
-            b.add_css_class(css)
-            b.add_css_class("play-btn")
-            card.append(b)
-
-        if g.slug in self.busy:
-            badge("Patiente…", spinner=True)
-            sub.set_label("Opération en cours")
-        elif g.status == library.INSTALLING and g.slug in self.installing:
-            badge("Installation", spinner=True)
-            sub.set_label("Installation automatique…" if g.install_mode == "auto"
-                          else "Suis l'installateur Windows")
-            bar = Gtk.ProgressBar(margin_start=14, margin_end=14, margin_top=2, pulse_step=0.08)
-            card.append(bar)
-            old = self.progress.get(g.slug)
-            self.progress[g.slug] = (bar, sub, old[2] if old else 0, old[3] if old else time.time())
-            if old and old[2]:
-                sub.set_label(f"{human_size(old[2])} écrits")
-        elif g.status == library.QUEUED:
-            badge("En attente")
-            sub.set_label(installqueue.position_label(self.queue_pos.get(g.slug, 0)))
-        elif g.status == library.FAILED:
-            badge("Échec", "error")
-            sub.set_label(g.fail_reason or "Installation automatique échouée")
-            sub.set_tooltip_text("Voir « Journal d'installation » dans la page du jeu")
-            button("Réessayer avec la fenêtre", "retry-install", icon="view-refresh-symbolic")
-        elif g.status in (library.INSTALLING, library.NEEDS_EXE):
-            badge("À configurer", "warn")
-            sub.set_label("Installation interrompue" if g.status == library.INSTALLING
-                          else "Choisis le fichier du jeu")
-            button("Choisir le .exe", "change-exe", icon="document-open-symbolic")
-        elif g.slug in self.running:
-            badge("En cours", "live")
-            sub.set_label(timefmt.session_line(g.last_played, g.playtime))
-            button("Arrêter", "stop", "destructive-action", icon="media-playback-stop-symbolic")
-        else:
-            if waiting:
-                badge("Mise à jour Steam en attente" if g.steam_shortcut else "En attente de Steam", "warn")
-            sub.set_label(timefmt.card_line(g.playtime, g.last_played))
-            clock.set_visible(g.playtime >= 60)
-            tip = f"Installé le {_date(g.installed_at)}"
-            subrow.set_tooltip_text(f"{tip} · {human_size(g.disk_size)}" if g.disk_size else tip)
-            # Bouton neutre : l'accent bleu est réservé au bandeau et aux actions à faire.
-            button("Jouer", "play", css="card-play", icon="media-playback-start-symbolic")
-
-        # Clic sur la jaquette = page de détail
-        click = Gtk.GestureClick()
-        click.connect("released", lambda gst, n, x, y: n == 1 and self.show_detail(g.slug))
-        overlay.add_controller(click)
-        return card
 
     # ---------------------------------------------------------- installation
 

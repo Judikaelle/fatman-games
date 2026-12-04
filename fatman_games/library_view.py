@@ -1,5 +1,6 @@
-"""Widgets de la bibliothèque : jaquettes à largeur variable (GTK)."""
+"""Widgets de la bibliothèque : jaquettes à largeur variable, en-tête, bandeau, grille et cartes (GTK)."""
 
+import time
 from pathlib import Path
 
 import gi
@@ -12,8 +13,9 @@ gi.require_version("Graphene", "1.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Graphene, Gsk, Gtk, Pango  # noqa: E402
 
-from . import library, timefmt  # noqa: E402
-from .layout import FILTER_PILLS, cover_height, width_bucket  # noqa: E402
+from . import installqueue, library, timefmt  # noqa: E402
+from .detect import human_size  # noqa: E402
+from .layout import FILTER_PILLS, GUTTER, MIN_CARD, cover_height, grid_columns, status_tone, width_bucket  # noqa: E402
 
 COVER_RADIUS = 14
 LOGO = Path(__file__).resolve().parent.parent / "data" / "fatman-games.svg"
@@ -88,24 +90,31 @@ class CoverArt(Gtk.Widget):
         snapshot.pop()
 
 
-class FallbackCover(Gtk.Box):
-    """Jaquette de remplacement : dégradé, icône du jeu et nom."""
+class FallbackCover(Gtk.Overlay):
+    """Jaquette de remplacement : dégradé, icône du jeu et nom. Sa taille ne dépend que de la largeur
+    de carte (le contenu est en surimpression, rogné) : un nom long ne grandit jamais la carte."""
 
     def __init__(self, name: str, icon: Path):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=14,
-                         valign=Gtk.Align.FILL, halign=Gtk.Align.FILL)
+        super().__init__(valign=Gtk.Align.START, halign=Gtk.Align.FILL, overflow=Gtk.Overflow.HIDDEN)
         self.add_css_class("cover-fallback")
-        img = (Gtk.Image.new_from_file(str(icon)) if icon.exists()
-               else Gtk.Image.new_from_icon_name("applications-games-symbolic"))
-        img.set_pixel_size(96)
-        img.set_vexpand(True)
-        img.set_valign(Gtk.Align.END)
-        self.append(img)
-        self.append(Gtk.Label(label=name, wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=12,
-                              vexpand=True, valign=Gtk.Align.START, margin_start=12, margin_end=12))
+        self._sizer = Gtk.Box()
+        self.set_child(self._sizer)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self._img = (Gtk.Image.new_from_file(str(icon)) if icon.exists()
+                     else Gtk.Image.new_from_icon_name("applications-games-symbolic"))
+        self._img.set_pixel_size(96)
+        self._img.set_vexpand(True)
+        self._img.set_valign(Gtk.Align.END)
+        content.append(self._img)
+        content.append(Gtk.Label(label=name, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, lines=3,
+                                 ellipsize=Pango.EllipsizeMode.END, justify=Gtk.Justification.CENTER,
+                                 max_width_chars=12, vexpand=True, valign=Gtk.Align.START,
+                                 margin_start=10, margin_end=10))
+        self.add_overlay(content)
 
     def set_card_width(self, width: int) -> None:
-        self.set_size_request(width, cover_height(width))
+        self._sizer.set_size_request(width, cover_height(width))
+        self._img.set_pixel_size(min(96, round(width / 2)))
 
 
 def _round_button(icon: str, tooltip: str, action: str) -> Gtk.Button:
@@ -221,6 +230,7 @@ def build_hero(win, g: library.Game, kicker: str, running: bool) -> Gtk.Widget:
         cover = FallbackCover(g.name, g.icon)
         cover.set_card_width(HERO_COVER_W)
     cover.add_css_class("hero-cover")
+    cover.set_cursor_from_name("pointer")
     cover.set_halign(Gtk.Align.END)
     cover.set_valign(Gtk.Align.CENTER)
     hero.append(cover)
@@ -229,3 +239,291 @@ def build_hero(win, g: library.Game, kicker: str, running: bool) -> Gtk.Widget:
     click.connect("released", lambda gst, n, x, y: n == 1 and win.show_detail(g.slug))
     cover.add_controller(click)
     return hero
+
+
+# ------------------------------------------------------------------ grille
+
+class GridHost(Gtk.Widget):
+    """Contient la grille (Gtk.FlowBox) et la fait remplir toute la largeur : le nombre de colonnes
+    et la largeur des cartes viennent de `layout.grid_columns`. Les réglages sont appliqués hors
+    allocation (GLib.idle_add), et seulement s'ils changent, pour ne jamais boucler."""
+
+    def __init__(self, flow: Gtk.FlowBox, base: int):
+        super().__init__(hexpand=True)
+        self.flow = flow
+        self._base = base
+        self._width = 0
+        self._applied: tuple[int, int] | None = None
+        self._pending = False
+        flow.set_min_children_per_line(2)
+        flow.set_max_children_per_line(2)
+        flow.set_parent(self)
+
+    @property
+    def card_width(self) -> int:
+        """Largeur de carte en vigueur (celle de base avant la première allocation)."""
+        return self._applied[1] if self._applied else self._base
+
+    def set_base(self, base: int) -> None:
+        if base != self._base:
+            self._base = base
+            self._schedule()
+
+    def do_dispose(self):
+        if self.flow is not None:
+            self.flow.unparent()
+            self.flow = None
+        super().do_dispose()
+
+    def do_get_request_mode(self):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def _flow_min_width(self) -> int:
+        return self.flow.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+
+    def do_measure(self, orientation, for_size):
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            # Petit minimum : la fenêtre peut rétrécir, les colonnes suivront à l'allocation.
+            n = 2 * MIN_CARD + GUTTER
+            return n, n, -1, -1
+        if for_size >= 0:
+            for_size = max(for_size, self._flow_min_width())
+        mn, nat, _mb, _nb = self.flow.measure(orientation, for_size)
+        return mn, nat, -1, -1
+
+    def do_size_allocate(self, width, height, baseline):
+        # Pendant un rétrécissement, la grille peut encore réclamer l'ancienne largeur de carte :
+        # on ne l'alloue jamais sous son minimum (dépassement d'une image, corrigé à l'idle).
+        flow_w = max(width, self._flow_min_width())
+        flow_h = max(height, self.flow.measure(Gtk.Orientation.VERTICAL, flow_w)[0])
+        self.flow.allocate(flow_w, flow_h, -1, None)
+        if width != self._width:
+            self._width = width
+            self._schedule()
+
+    def _schedule(self) -> None:
+        if not self._pending:
+            self._pending = True
+            GLib.idle_add(self._apply)
+
+    def _apply(self) -> bool:
+        self._pending = False
+        if self.flow is None or self._width <= 0:
+            return False
+        cols, w = grid_columns(self._width, self._base)
+        if (cols, w) == self._applied:
+            return False
+        self._applied = (cols, w)
+        if cols > self.flow.get_max_children_per_line():
+            self.flow.set_max_children_per_line(cols)
+            self.flow.set_min_children_per_line(cols)
+        else:
+            self.flow.set_min_children_per_line(cols)
+            self.flow.set_max_children_per_line(cols)
+        child = self.flow.get_first_child()
+        while child:
+            card = child.get_child() if isinstance(child, Gtk.FlowBoxChild) else None
+            if card is not None and hasattr(card, "set_card_width"):
+                card.set_card_width(w)
+            child = child.get_next_sibling()
+        return False
+
+
+def _card_cover(win, g: library.Game, width: int) -> Gtk.Widget:
+    if g.cover.exists() and cover_texture(g.cover, width, win.get_scale_factor()):  # image lisible ?
+        return CoverArt(g.cover, width)
+    box = FallbackCover(g.name, g.icon)
+    box.set_card_width(width)
+    return box
+
+
+def _inside_button(widget: Gtk.Widget | None, stop: Gtk.Widget) -> bool:
+    """Vrai si `widget` est (dans) un bouton de la carte `stop` : le clic appartient au bouton."""
+    while widget is not None and widget is not stop:
+        if isinstance(widget, (Gtk.Button, Gtk.MenuButton)):
+            return True
+        widget = widget.get_parent()
+    return False
+
+
+class GameCard(Gtk.Box):
+    """Carte d'un jeu, sans fond : jaquette (pastilles, boutons, barre d'installation), nom, ligne d'état."""
+
+    def __init__(self, win, g: library.Game, width: int):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4, halign=Gtk.Align.FILL,
+                         valign=Gtk.Align.START, width_request=width)
+        self.add_css_class("game-card")
+        self.win, self.game = win, g
+        self._detail_timer = 0
+        self._popover = None
+        running = g.slug in win.running
+        installing = g.slug in win.installing
+        busy = g.slug in win.busy
+        target = GLib.Variant("s", g.slug)
+
+        self.cover = _card_cover(win, g, width)
+        self.cover.set_cursor_from_name("pointer")
+        overlay = Gtk.Overlay(child=self.cover, overflow=Gtk.Overflow.HIDDEN, valign=Gtk.Align.START,
+                              css_classes=["card-cover"])
+        self.append(overlay)
+        # Bas de la jaquette : pastille, puis bouton d'action toujours visible (le haut porte souvent le logo).
+        bottom = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, valign=Gtk.Align.END,
+                         halign=Gtk.Align.FILL, margin_start=10, margin_end=10, margin_bottom=10)
+        overlay.add_overlay(bottom)
+
+        def badge(text, kind=None, spinner=False):
+            b = Gtk.Box(spacing=6, halign=Gtk.Align.START, css_classes=["badge"])
+            if kind:
+                b.add_css_class(kind)
+            if spinner:
+                b.append(Adw.Spinner())
+            b.append(Gtk.Label(label=text, ellipsize=Pango.EllipsizeMode.END))
+            bottom.append(b)
+
+        def visible_button(label, action, icon, tooltip):
+            b = Gtk.Button(action_name=f"win.{action}", action_target=target, tooltip_text=tooltip,
+                           halign=Gtk.Align.FILL, css_classes=["cover-button"])
+            b.set_child(Adw.ButtonContent(label=label, icon_name=icon, can_shrink=True))
+            bottom.append(b)
+
+        def round_button(icon, action, tooltip, css):
+            b = Gtk.Button(icon_name=icon, action_name=f"win.{action}", action_target=target,
+                           tooltip_text=tooltip, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER,
+                           css_classes=["circular", css])
+            overlay.add_overlay(b)
+
+        name = Gtk.Label(label=g.name, xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=1,
+                         tooltip_text=g.name, margin_top=6, css_classes=["card-name"])
+        self.append(name)
+        status = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=1,
+                           css_classes=["card-status", f"status-{status_tone(g, running, installing, busy)}"])
+        self.append(status)
+
+        if busy:
+            badge("Patiente…", spinner=True)
+            status.set_label("Opération en cours")
+        elif g.status == library.INSTALLING and installing:
+            badge("Installation", spinner=True)
+            status.set_label("Installation automatique…" if g.install_mode == "auto"
+                             else "Suis l'installateur Windows")
+            bar = Gtk.ProgressBar(pulse_step=0.08, valign=Gtk.Align.END, halign=Gtk.Align.FILL,
+                                  margin_start=10, margin_end=10, margin_bottom=4, css_classes=["grad-progress"])
+            overlay.add_overlay(bar)
+            bottom.set_margin_bottom(16)  # la pastille reste au-dessus de la barre
+            # `_show_progress` / `_poll_progress` mettent à jour cette barre et la ligne d'état.
+            old = win.progress.get(g.slug)
+            win.progress[g.slug] = (bar, status, old[2] if old else 0, old[3] if old else time.time())
+            if old and old[2]:
+                status.set_label(f"{human_size(old[2])} écrits")
+        elif g.status == library.QUEUED:
+            badge("En attente")
+            status.set_label(installqueue.position_label(win.queue_pos.get(g.slug, 0)))
+        elif g.status == library.FAILED:
+            badge("Échec", "error")
+            status.set_label(g.fail_reason or "Installation automatique échouée")
+            status.set_tooltip_text("Voir « Journal d'installation » dans la page du jeu")
+            visible_button("Réessayer", "retry-install", "view-refresh-symbolic", "Réessayer avec la fenêtre")
+        elif g.status in (library.INSTALLING, library.NEEDS_EXE):
+            status.set_label("Installation interrompue" if g.status == library.INSTALLING
+                             else "Choisis le fichier du jeu")
+            visible_button("Choisir le .exe", "change-exe", "document-open-symbolic", "Choisir le .exe du jeu")
+        elif running:
+            badge("En jeu", "live")
+            status.set_label(timefmt.session_line(g.last_played, g.playtime))
+            round_button("media-playback-stop-symbolic", "stop", "Arrêter", "cover-stop")
+        else:
+            if g.steam_pending:
+                badge("Mise à jour Steam en attente" if g.steam_shortcut else "En attente de Steam", "warn")
+            status.set_label(timefmt.card_line(g.playtime, g.last_played))
+            from .ui import _date
+            tip = f"Installé le {_date(g.installed_at)}"
+            status.set_tooltip_text(f"{tip} · {human_size(g.disk_size)}" if g.disk_size else tip)
+            if g.status == library.READY:
+                round_button("media-playback-start-symbolic", "play", "Jouer", "cover-play")
+        if not bottom.get_first_child():
+            bottom.set_visible(False)
+
+        # « … » au survol, en haut à droite : le menu complet du jeu.
+        self.menu = win._game_menu(g)
+        more = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=self.menu, tooltip_text="Plus d'actions",
+                              halign=Gtk.Align.END, valign=Gtk.Align.START, margin_top=8, margin_end=8,
+                              css_classes=["circular", "cover-action"])
+        overlay.add_overlay(more)
+
+        click = Gtk.GestureClick(button=Gdk.BUTTON_PRIMARY)
+        click.connect("pressed", self._on_pressed)
+        self.add_controller(click)
+        menu_click = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
+        menu_click.connect("pressed", self._on_menu_click)
+        self.add_controller(menu_click)
+
+    def set_card_width(self, width: int) -> None:
+        self.set_size_request(width, -1)
+        self.cover.set_card_width(width)
+
+    def _cancel_detail(self) -> None:
+        if self._detail_timer:
+            GLib.source_remove(self._detail_timer)
+            self._detail_timer = 0
+
+    def _on_pressed(self, _gesture, n_press, x, y) -> None:
+        if _inside_button(self.pick(x, y, Gtk.PickFlags.DEFAULT), self):
+            return
+        slug = self.game.slug
+        if n_press == 1:
+            # Page de détail différée : un second clic dans le délai de double-clic lance le jeu.
+            self._cancel_detail()
+            delay = Gtk.Settings.get_default().props.gtk_double_click_time
+            self._detail_timer = GLib.timeout_add(delay, self._open_detail)
+        elif n_press == 2:
+            self._cancel_detail()
+            if self.game.status == library.READY and slug not in self.win.running:
+                self.win.activate_action("win.play", GLib.Variant("s", slug))
+
+    def _open_detail(self) -> bool:
+        self._detail_timer = 0
+        self.win.show_detail(self.game.slug)
+        return False
+
+    def _on_menu_click(self, _gesture, _n_press, x, y) -> None:
+        if self._popover is None:
+            self._popover = Gtk.PopoverMenu.new_from_model(self.menu)
+            self._popover.set_has_arrow(False)
+            self._popover.set_halign(Gtk.Align.START)
+            self._popover.set_parent(self)
+        rect = Gdk.Rectangle()
+        rect.x, rect.y, rect.width, rect.height = int(x), int(y), 1, 1
+        self._popover.set_pointing_to(rect)
+        self._popover.popup()
+
+
+def build_card(win, g: library.Game) -> Gtk.Widget:
+    """Carte d'un jeu à la largeur en vigueur de la grille ; `set_card_width(w)` la redimensionne."""
+    return GameCard(win, g, win.grid_host.card_width)
+
+
+class InstallCell(Gtk.Box):
+    """Dernière case de la grille : « Installer un jeu », en pointillés, au ratio des jaquettes."""
+
+    def __init__(self, width: int):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10, halign=Gtk.Align.FILL,
+                         valign=Gtk.Align.START, css_classes=["install-cell"])
+        self.set_cursor_from_name("pointer")
+        icon = Gtk.Image(icon_name="list-add-symbolic", pixel_size=32, vexpand=True, valign=Gtk.Align.END)
+        self.append(icon)
+        self.append(Gtk.Label(label="Installer un jeu", wrap=True, justify=Gtk.Justification.CENTER,
+                              max_width_chars=1, vexpand=True, valign=Gtk.Align.START,
+                              margin_start=8, margin_end=8))
+        self.set_card_width(width)
+
+    def set_card_width(self, width: int) -> None:
+        self.set_size_request(width, cover_height(width))
+
+
+def build_install_cell(win) -> Gtk.Widget:
+    """Case « Installer un jeu » ; clic, Entrée ou Espace → `win.install`."""
+    cell = InstallCell(win.grid_host.card_width)
+    click = Gtk.GestureClick(button=Gdk.BUTTON_PRIMARY)
+    click.connect("released", lambda _g, n, _x, _y: n == 1 and win.activate_action("win.install", None))
+    cell.add_controller(click)
+    return cell
