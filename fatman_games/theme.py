@@ -86,7 +86,9 @@ CSS = b"""
 }
 .pill:hover { color: #f6f1f9; }
 .pill:checked { background: #f6f1f9; color: #141019; border-color: #f6f1f9; }
-.round-btn { min-width: 36px; min-height: 36px; padding: 0; background: #1e1826; color: #f6f1f9; border: 1px solid #2c2436; }
+.round-btn, menubutton.round-btn > button {
+  min-width: 36px; min-height: 36px; padding: 0; background: #1e1826; color: #f6f1f9; border: 1px solid #2c2436;
+}
 .round-btn.suggested-action { background: #ff4f6d; color: white; border-color: #ff4f6d; }
 .search-field { border-radius: 999px; background: #1e1826; border: 1px solid #2c2436; min-height: 36px; padding: 0 14px; }
 .kbd-hint {

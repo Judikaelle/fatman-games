@@ -118,7 +118,7 @@ def _round_button(icon: str, tooltip: str, action: str) -> Gtk.Button:
 def build_header(win) -> tuple[Gtk.Widget, Gtk.SearchEntry, dict[str, Gtk.ToggleButton]]:
     """En-tête de la bibliothèque : logo, filtres en pastilles, recherche, actions rondes.
     Renvoie (en-tête, champ de recherche, pastilles par clé de filtre)."""
-    header = Adw.HeaderBar(show_title=False)
+    header = Adw.HeaderBar()
     header.add_css_class("app-header")
 
     brand = Gtk.Box(spacing=10, valign=Gtk.Align.CENTER)
@@ -152,7 +152,7 @@ def build_header(win) -> tuple[Gtk.Widget, Gtk.SearchEntry, dict[str, Gtk.Toggle
                               valign=Gtk.Align.CENTER, css_classes=["circular", "round-btn"])
     header.pack_end(menu_btn)
     header.pack_end(_round_button("preferences-system-symbolic", "Préférences", "win.preferences"))
-    header.pack_end(_round_button("view-statistics-symbolic", "Statistiques", "win.stats"))
+    header.pack_end(_round_button("utilities-system-monitor-symbolic", "Statistiques", "win.stats"))
     install = _round_button("list-add-symbolic", "Installer un jeu", "win.install")
     install.add_css_class("suggested-action")
     header.pack_end(install)

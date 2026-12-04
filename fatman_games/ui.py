@@ -94,7 +94,7 @@ class Window(Adw.ApplicationWindow):
         self.detail_page = None
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
-        header, self.search, self.pills = library_view.build_header(self)
+        header, self.search, _pills = library_view.build_header(self)
         self.search.connect("search-changed", self._on_search)
         self.search.connect("stop-search", lambda e: e.set_text(""))
         view.add_top_bar(header)
