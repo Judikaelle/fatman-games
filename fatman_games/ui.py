@@ -12,7 +12,7 @@ gi.require_version("Adw", "1")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
-from . import APP_ID, APP_NAME, audio, config, covers, desktop, disk, installqueue, library, proton, repack, saves, steam, steamsync, timefmt, watch  # noqa: E402
+from . import APP_ID, APP_NAME, audio, config, covers, desktop, disk, installqueue, library, proton, repack, saves, steam, steamsync, theme, timefmt, watch  # noqa: E402
 from .pages import cover_picker, detail, preferences, stats as stats_page  # noqa: E402
 from .detect import find_executables, guess_name, human_size, installer_kind, obvious_exe  # noqa: E402
 
@@ -26,61 +26,6 @@ STALL_HARD_SECONDS = 7200
 def _date(ts: float) -> str:
     return time.strftime("%d/%m/%Y", time.localtime(ts)) if ts else ""
 
-
-CSS = b"""
-.library { padding: 24px 32px 32px 32px; }
-.hero { border-radius: 20px; box-shadow: 0 12px 32px alpha(black, 0.35); }
-.hero-scrim {
-  background: linear-gradient(to top, alpha(black, 0.88), alpha(black, 0.45) 45%, alpha(black, 0) 80%);
-}
-.hero-kicker { color: alpha(white, 0.75); font-size: 10.5pt; font-weight: 600; }
-.hero-title { color: white; font-size: 26pt; font-weight: 800; letter-spacing: -0.5px; }
-.hero-sub { color: alpha(white, 0.8); font-size: 10.5pt; }
-.hero-play { border-radius: 999px; font-weight: 800; font-size: 12pt; padding: 10px 28px; }
-.section-title { font-size: 13pt; font-weight: 800; margin-top: 28px; margin-bottom: 14px; }
-.section-count { font-size: 10.5pt; opacity: 0.55; margin-top: 28px; margin-bottom: 14px; }
-.game-grid > flowboxchild,
-.game-grid > flowboxchild:hover,
-.game-grid > flowboxchild:active,
-.game-grid > flowboxchild:focus,
-.game-grid > flowboxchild:selected {
-  background: none;
-  box-shadow: none;
-  outline: none;
-  padding: 0;
-}
-.game-grid > flowboxchild:focus-visible .game-card { outline: 2px solid @accent_color; outline-offset: 3px; }
-.game-card {
-  background: alpha(@card_bg_color, 0.85);
-  border-radius: 16px;
-  padding: 0 0 12px 0;
-  box-shadow: 0 1px 3px alpha(black, 0.25);
-  transition: transform 160ms ease, box-shadow 160ms ease;
-}
-.game-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 10px 28px alpha(black, 0.45);
-}
-.cover { border-radius: 16px 16px 0 0; }
-.cover-fallback {
-  border-radius: 16px 16px 0 0;
-  background: linear-gradient(160deg, #e8507a, #5b2a86);
-}
-.cover-fallback label { color: white; font-weight: 800; font-size: 15pt; }
-.card-title { font-weight: 700; font-size: 10.5pt; }
-.card-sub { font-size: 9pt; opacity: 0.65; }
-.badge {
-  background: alpha(black, 0.65); color: white;
-  border-radius: 999px; padding: 4px 10px; font-size: 9pt; font-weight: 700;
-}
-.badge.warn { background: alpha(#c64600, 0.9); }
-.badge.live { background: alpha(#26a269, 0.92); }
-.badge.error { background: alpha(#c01c28, 0.92); }
-.card-menu { min-width: 24px; min-height: 24px; padding: 0; }
-.play-btn { border-radius: 999px; font-weight: 700; }
-.card-play { background: alpha(currentColor, 0.1); }
-.card-play:hover { background: @accent_bg_color; color: @accent_fg_color; }
-"""
 
 CARD_W, CARD_H = 200, 300
 
@@ -175,11 +120,6 @@ class Window(Adw.ApplicationWindow):
         self.steam_updates: set[str] = set()      # jeux en attente qui sont déjà dans Steam (mise à jour)
         self.steam_was_running = steam.is_running()
         self.steam_toast = None                   # toast « Redémarrer Steam » affiché
-
-        css = Gtk.CssProvider()
-        css.load_from_data(CSS, -1)
-        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
-                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
         self.detail_slug: str | None = None       # jeu dont la page de détail est affichée
         self.detail_page = None
@@ -1809,6 +1749,7 @@ class App(Adw.Application):
 
     def _window(self) -> Window:
         if not self.win:
+            theme.apply()
             self.win = Window(self)
         self.win.present()
         return self.win

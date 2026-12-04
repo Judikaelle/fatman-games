@@ -1321,6 +1321,20 @@ class VcRedistTests(unittest.TestCase):
             self.assertEqual([p.name for p in proton.missing_vc_redists(g)], ["VC_redist.x86.exe"])
 
 
+class ThemeTests(unittest.TestCase):
+    def test_font_file_shipped(self):
+        from fatman_games import theme
+        self.assertTrue(theme.FONT_FILE.is_file())
+
+    def test_css_defines_palette(self):
+        from fatman_games import theme
+        css = theme.CSS.decode()
+        for name, value in [("window_bg_color", "#141019"), ("view_bg_color", "#141019"),
+                            ("card_bg_color", "#1e1826"), ("accent_bg_color", "#ff4f6d"),
+                            ("accent_color", "#ff4f6d"), ("window_fg_color", "#f6f1f9")]:
+            self.assertIn(f"@define-color {name} {value};", css)
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -9,7 +9,7 @@ import time
 
 from gi.repository import Adw, GLib, Gtk
 
-from .. import library, stats, timefmt
+from .. import library, stats, theme, timefmt
 
 THUMB_W, THUMB_H = 40, 56
 
@@ -23,8 +23,7 @@ def histogram(values: list[tuple[str, float]], height: int = 160) -> Gtk.Drawing
     les autres sont à 60 % d'opacité. Pas de texte au-dessus d'une barre à 0."""
     area = Gtk.DrawingArea(content_height=height, hexpand=True)
 
-    def draw(widget, cr, width, h):   # accent lu à chaque dessin : suit le thème
-        accent = Adw.StyleManager.get_default().get_accent_color_rgba()
+    def draw(widget, cr, width, h):
         fg = widget.get_color()
         n = len(values)
         if not n:
@@ -40,7 +39,7 @@ def histogram(values: list[tuple[str, float]], height: int = 160) -> Gtk.Drawing
             bh = plot_h * v / peak
             alpha = 1.0 if i == n - 1 else 0.6
             if v > 0:
-                cr.set_source_rgba(accent.red, accent.green, accent.blue, alpha)
+                cr.set_source_rgba(*theme.ACCENT_RGBA, alpha)
                 cr.rectangle(x, top + plot_h - bh, bar_w, max(bh, 1.0))
                 cr.fill()
                 txt = timefmt.duration(v)
