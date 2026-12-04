@@ -1,7 +1,6 @@
 """Page Statistiques : semaine, mois, total, les plus joués et les 12 derniers mois.
 
-Ne dépend pas de ui.py au chargement (import circulaire) : `_cover_texture` est importé
-à l'intérieur des fonctions.
+Les jaquettes viennent de `library_view.cover_texture` (cache par palier).
 """
 
 import threading
@@ -67,12 +66,12 @@ def _tile(title: str, seconds: float) -> Gtk.Widget:
 
 
 def _top_rows(data: dict, scale: int) -> Adw.PreferencesGroup:
-    from ..ui import _cover_texture   # import tardif : ui.py importe ce module
+    from ..library_view import cover_texture
     grp = Adw.PreferencesGroup(title="Les plus joués (30 jours)")
     best = data["top"][0][1] if data["top"] else 0
     for g, sec in data["top"]:
         row = Adw.ActionRow(title=GLib.markup_escape_text(g.name))
-        tex = _cover_texture(g.cover, scale) if g.cover.exists() else None
+        tex = cover_texture(g.cover, THUMB_W, scale) if g.cover.exists() else None
         if tex:
             pic = Gtk.Picture(paintable=tex, can_shrink=True, content_fit=Gtk.ContentFit.COVER,
                               width_request=THUMB_W, height_request=THUMB_H, valign=Gtk.Align.CENTER,

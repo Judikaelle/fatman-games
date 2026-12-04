@@ -19,7 +19,7 @@ COVER_RADIUS = 14
 _CACHE: dict[tuple[str, float, int, int], Gdk.Texture] = {}
 
 
-def cover_texture(path: Path, width: int, scale: int = 1):
+def cover_texture(path: Path, width: int, scale: int = 1) -> Gdk.Texture | None:
     """Jaquette recadrée au centre au ratio 3:4, rendue à `width_bucket(width) * scale` px de large."""
     try:
         mtime = path.stat().st_mtime

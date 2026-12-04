@@ -9,8 +9,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from . import APP_ID, APP_NAME, audio, config, covers, desktop, disk, installqueue, library, library_view, proton, repack, saves, steam, steamsync, theme, timefmt, watch  # noqa: E402
 from .pages import cover_picker, detail, preferences, stats as stats_page  # noqa: E402
