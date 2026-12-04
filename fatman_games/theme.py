@@ -12,6 +12,14 @@ ACCENT_RGBA = (1.0, 0x4f / 255, 0x6d / 255)
 FONT_FILE = Path(__file__).resolve().parent.parent / "data/fonts/BowlbyOne-Regular.ttf"
 
 CSS = b"""
+:root {
+  --window-bg-color: #141019; --window-fg-color: #f6f1f9;
+  --view-bg-color: #141019; --view-fg-color: #f6f1f9;
+  --headerbar-bg-color: #141019; --headerbar-fg-color: #f6f1f9;
+  --card-bg-color: #1e1826; --popover-bg-color: #1e1826; --dialog-bg-color: #1e1826;
+  --accent-bg-color: #ff4f6d; --accent-color: #ff4f6d; --accent-fg-color: #ffffff;
+  --border-color: #2c2436;
+}
 @define-color window_bg_color #141019;
 @define-color window_fg_color #f6f1f9;
 @define-color view_bg_color #141019;
@@ -42,7 +50,11 @@ CSS = b"""
 .hero-name { color: #f6f1f9; font-size: 54px; }
 .play-pill { background: linear-gradient(120deg, #ff9a4d, #ff4f6d 55%, #d9338f); color: white; border-radius: 999px;
   font-weight: 800; font-size: 12pt; padding: 10px 30px; box-shadow: none; }
+.play-pill:hover { background: linear-gradient(120deg, #ffad6e, #ff6b85 55%, #e855a3); }
+.play-pill:active { background: linear-gradient(120deg, #e68a40, #e6435f 55%, #bf2c7e); }
 .play-pill.stop { background: #2c2436; color: #f6f1f9; }
+.play-pill.stop:hover { background: #3a3046; }
+.play-pill.stop:active { background: #231c2b; }
 .hero-cover { border-radius: 14px; box-shadow: 0 10px 28px alpha(black, 0.5); }
 .section-title { font-size: 13pt; font-weight: 800; margin-top: 28px; margin-bottom: 14px; }
 .section-count { font-size: 10.5pt; opacity: 0.55; margin-top: 28px; margin-bottom: 14px; }
@@ -86,6 +98,8 @@ CSS = b"""
   background: linear-gradient(120deg, #ff9a4d, #ff4f6d 55%, #d9338f);
   box-shadow: 0 6px 18px alpha(black, 0.45);
 }
+.cover-play:hover { background: linear-gradient(120deg, #ffad6e, #ff6b85 55%, #e855a3); }
+.cover-play:active { background: linear-gradient(120deg, #e68a40, #e6435f 55%, #bf2c7e); }
 .cover-stop {
   min-width: 56px; min-height: 56px; padding: 0; color: #f6f1f9; border: 1px solid #2c2436;
   background: alpha(#141019, 0.85); box-shadow: 0 6px 18px alpha(black, 0.45);
@@ -122,10 +136,10 @@ CSS = b"""
 }
 .pill:hover { color: #f6f1f9; }
 .pill:checked { background: #f6f1f9; color: #141019; border-color: #f6f1f9; }
-.round-btn, menubutton.round-btn > button {
+button.round-btn, menubutton.round-btn > button {
   min-width: 36px; min-height: 36px; padding: 0; background: #1e1826; color: #f6f1f9; border: 1px solid #2c2436;
 }
-.round-btn.suggested-action { background: #ff4f6d; color: white; border-color: #ff4f6d; }
+button.round-btn.suggested-action { background: #ff4f6d; color: white; border-color: #ff4f6d; }
 .search-field { border-radius: 999px; background: #1e1826; border: 1px solid #2c2436; min-height: 36px; padding: 0 14px; }
 .kbd-hint {
   color: #9a8fa6; font-size: 8.5pt; font-weight: 700; margin-right: 14px;

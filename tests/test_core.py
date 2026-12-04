@@ -1339,6 +1339,8 @@ class ThemeTests(unittest.TestCase):
                             ("card_bg_color", "#1e1826"), ("accent_bg_color", "#ff4f6d"),
                             ("accent_color", "#ff4f6d"), ("window_fg_color", "#f6f1f9")]:
             self.assertIn(f"@define-color {name} {value};", css)
+        self.assertIn("--window-bg-color: #141019", css)
+        self.assertIn("--accent-bg-color: #ff4f6d", css)
 
 
 class LayoutTests(unittest.TestCase):

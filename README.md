@@ -55,7 +55,7 @@ Dans **Préférences > Bibliothèque**, tu peux choisir un dossier à surveiller
 
 ### Statistiques
 
-**Statistiques** (menu ☰ en haut à droite) ouvre une page avec le temps joué **cette semaine** (depuis lundi), **ce mois-ci** et **au total**, les **5 jeux les plus joués des 30 derniers jours** avec leur jaquette, et un histogramme des **12 derniers mois**. La page d'un jeu a aussi une section **Activité** : sa semaine et ses 12 derniers mois.
+**Statistiques** (bouton rond en haut à droite) ouvre une page avec le temps joué **cette semaine** (depuis lundi), **ce mois-ci** et **au total**, les **5 jeux les plus joués des 30 derniers jours** avec leur jaquette, et un histogramme des **12 derniers mois**. La page d'un jeu a aussi une section **Activité** : sa semaine et ses 12 derniers mois.
 
 Chaque partie est notée dans `sessions.jsonl`, dans le dossier du jeu, quelle que soit la façon de lancer le jeu. **L'historique commence avec cette version** : les parties d'avant n'y sont pas, donc les périodes (semaine, mois, histogramme, plus joués) partent de zéro. Le temps de jeu total d'avant est conservé, c'est lui qui est affiché partout comme total.
 
@@ -64,7 +64,7 @@ Chaque partie est notée dans `sessions.jsonl`, dans le dossier du jeu, quelle q
 - **Page du jeu** : un clic sur une carte (ou Espace sur une carte sélectionnée au clavier) ouvre la page du jeu ; un double-clic ou Entrée lance le jeu (et ouvre sa page s'il n'est pas prêt). Clic droit, ou le bouton « … » qui apparaît au survol, ouvre le menu du jeu. Retour à la bibliothèque avec la flèche en haut à gauche, la touche Échap, ou le bouton précédent de la souris.
 - **Jaquette** : l'appli cherche le nom du jeu sur la boutique Steam (seul le nom est envoyé) et garde l'image dans `cover.jpg`. Sans correspondance, la carte affiche un dégradé avec l'icône du `.exe`. Pour la changer, ouvre la page du jeu et choisis **Changer la jaquette…** : un résultat de la recherche Steam, ou une image de ton disque (PNG, JPEG ou WebP). **Revenir à l'automatique** remet la jaquette trouvée automatiquement ; sans correspondance sur Steam, la carte reprend le dégradé, et hors ligne ta jaquette reste en place. Pas besoin de remplacer `cover.jpg` à la main. Si le jeu est dans Steam, la nouvelle jaquette y est renvoyée.
 - **Temps de jeu** et date de dernière partie, comptés quelle que soit la façon de lancer le jeu (appli, menu ou Steam).
-- **Badges** : *Installation*, avec une barre de progression ; *À configurer*, quand le `.exe` reste à choisir ; *En attente*, avec son rang dans la file d'installation ; *Échec*, quand l'installation automatique n'a rien installé, ou quand l'installateur est introuvable ou n'a pas pu démarrer ; *En attente de Steam*, quand le jeu sera ajouté à la fermeture de Steam ; *En cours*, avec un bouton Arrêter.
+- **Badges** : *Installation*, avec une barre de progression ; *En attente*, avec son rang dans la file d'installation ; *Échec*, quand l'installation automatique n'a rien installé, ou quand l'installateur est introuvable ou n'a pas pu démarrer ; *En attente de Steam*, quand le jeu sera ajouté à la fermeture de Steam ; *En jeu*, avec un bouton rond Arrêter sur la jaquette. Quand le `.exe` reste à choisir, la carte propose un bouton **Choisir le .exe** (pas de badge).
 - **Recherche** par nom, avec le champ en haut de la fenêtre.
 - **Tri, filtres et taille** : les pastilles en haut (*Tous*, *Jamais lancés*, *À configurer*) filtrent la bibliothèque. À droite du compteur « Bibliothèque », *Trier* classe les jeux par dernière partie, nom, temps de jeu ou date d'installation, et *Taille* choisit des jaquettes petites, moyennes ou grandes ; la grille remplit toute la largeur de la fenêtre. Tes choix sont retenus.
 
@@ -109,7 +109,7 @@ Steam réécrit `shortcuts.vdf` quand il se ferme : l'appli n'écrit donc que St
 
 - **Automatique** : avec l'option « Ajouter à Steam », le jeu est ajouté dès qu'il est prêt si Steam est fermé. Si Steam est ouvert, la carte affiche **En attente de Steam**, et le jeu est ajouté dès que tu fermes Steam (dans les 3 secondes) tant que FatMan est ouvert, sinon au prochain lancement de FatMan. Le bouton **Redémarrer Steam** du message ferme Steam, ajoute le jeu et relance Steam. Rien n'est jamais fermé sans ton clic. **Annuler l'ajout à Steam** (menu ⋮) ou **Annuler l'ajout** (page du jeu) abandonne l'attente ; pour un jeu déjà dans Steam, dont la jaquette a changé, c'est **Annuler la mise à jour dans Steam** (menu) ou **Annuler la mise à jour** (page) : la carte affiche alors *Mise à jour Steam en attente*.
 - **Manuel** : « Ajouter à Steam », « Retirer de Steam » et « Mettre à jour dans Steam » (menu ⋮) ou « Ajouter », « Retirer » et « Mettre à jour » (page du jeu) demandent de redémarrer Steam s'il est ouvert.
-- **Mise à jour** : « Mettre à jour dans Steam » (menu ⋮) ou « Mettre à jour » (page du jeu) renvoie un jeu ; le menu en haut à droite propose « Mettre à jour tous les jeux dans Steam ».
+- **Mise à jour** : « Mettre à jour dans Steam » (menu ⋮) ou « Mettre à jour » (page du jeu) renvoie un jeu ; le menu « … » en haut à droite propose « Mettre à jour tous les jeux dans Steam ».
 - **Temps de jeu** : Steam ne le voit pas pour ces raccourcis, car le jeu passe par l'appli. FatMan le compte et l'affiche sur la carte.
 
 ### Sauvegarde des saves
@@ -152,7 +152,7 @@ Les **5** plus récentes de chaque jeu sont gardées, les plus anciennes sont su
 
 ## Configuration
 
-Les réglages généraux se changent dans **Préférences** (menu ☰ en haut à droite, ou `Ctrl+,`) : dossier des jeux, dossier de téléchargements surveillé, Proton par défaut, options d'installation et sauvegardes automatiques. Ils sont enregistrés à chaque changement.
+Les réglages généraux se changent dans **Préférences** (bouton rond en haut à droite, ou `Ctrl+,`) : dossier des jeux, dossier de téléchargements surveillé, Proton par défaut, options d'installation et sauvegardes automatiques. Ils sont enregistrés à chaque changement.
 
 ### Raccourcis clavier
 

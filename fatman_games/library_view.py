@@ -20,8 +20,16 @@ from .layout import FILTER_PILLS, GUTTER, MIN_CARD, cover_height, grid_columns, 
 COVER_RADIUS = 14
 LOGO = Path(__file__).resolve().parent.parent / "data" / "fatman-games.svg"
 
-# (chemin, mtime, palier, échelle) -> texture. Pas de limite : les paliers sont peu nombreux.
-_CACHE: dict[tuple[str, float, int, int], Gdk.Texture] = {}
+# Une seule texture par (chemin, échelle) : le dernier palier demandé. Un redimensionnement ne fait
+# donc jamais grossir la mémoire. Les vignettes de la page Statistiques (autre largeur) et les cartes
+# partagent le même chemin : on garde au plus _MAX_BUCKETS paliers par (chemin, échelle), le plus
+# ancien étant retiré en premier (LRU).
+_MAX_BUCKETS = 3
+_CACHE: dict[tuple[str, int], tuple[float, dict[int, Gdk.Texture]]] = {}
+# Image source décodée : une entrée par chemin (avec son mtime). Un changement de palier ne fait
+# que redimensionner, sans relire le fichier.
+_SOURCES: dict[str, tuple[float, GdkPixbuf.Pixbuf]] = {}
+_MAX_SOURCES = 64
 
 
 def cover_texture(path: Path, width: int, scale: int = 1) -> Gdk.Texture | None:
@@ -31,23 +39,39 @@ def cover_texture(path: Path, width: int, scale: int = 1) -> Gdk.Texture | None:
     except OSError:
         return None
     bucket = width_bucket(width)
-    key = (str(path), mtime, bucket, scale)
-    tex = _CACHE.get(key)
-    if tex:
-        return tex
-    for old in [k for k in _CACHE if k[0] == key[0] and k[1] != mtime]:
-        del _CACHE[old]
-    try:
-        pb = GdkPixbuf.Pixbuf.new_from_file(str(path))
-    except GLib.Error:
-        return None
+    spath = str(path)
+    key = (spath, scale)
+    cached = _CACHE.get(key)
+    if cached and cached[0] == mtime:
+        tex = cached[1].pop(bucket, None)
+        if tex:
+            cached[1][bucket] = tex  # le plus récent en dernier
+            return tex
+    else:
+        cached = _CACHE[key] = (mtime, {})
+    src = _SOURCES.get(spath)
+    if src is None or src[0] != mtime:
+        try:
+            pixbuf = GdkPixbuf.Pixbuf.new_from_file(spath)
+        except GLib.Error:
+            _SOURCES.pop(spath, None)
+            return None
+        _SOURCES.pop(spath, None)
+        while len(_SOURCES) >= _MAX_SOURCES:
+            del _SOURCES[next(iter(_SOURCES))]
+        _SOURCES[spath] = (mtime, pixbuf)
+    else:
+        pixbuf = src[1]
     w, h = bucket * scale, cover_height(bucket) * scale
-    k = max(w / pb.get_width(), h / pb.get_height())
-    sw, sh = max(w, round(pb.get_width() * k)), max(h, round(pb.get_height() * k))
-    pb = pb.scale_simple(sw, sh, GdkPixbuf.InterpType.BILINEAR)
+    k = max(w / pixbuf.get_width(), h / pixbuf.get_height())
+    sw, sh = max(w, round(pixbuf.get_width() * k)), max(h, round(pixbuf.get_height() * k))
+    pb = pixbuf.scale_simple(sw, sh, GdkPixbuf.InterpType.BILINEAR)
     pb = pb.new_subpixbuf((sw - w) // 2, (sh - h) // 2, w, h)
     tex = Gdk.Texture.new_for_pixbuf(pb)
-    _CACHE[key] = tex
+    textures = cached[1]
+    textures[bucket] = tex
+    while len(textures) > _MAX_BUCKETS:
+        del textures[next(iter(textures))]
     return tex
 
 
@@ -172,7 +196,8 @@ def build_header(win) -> tuple[Gtk.Widget, Gtk.SearchEntry, dict[str, Gtk.Toggle
     search.connect("changed", lambda e: hint.set_visible(not e.get_text()))
     overlay = Gtk.Overlay(child=search, valign=Gtk.Align.CENTER, margin_end=8)
     overlay.add_overlay(hint)
-    header.set_title_widget(overlay)
+    header.pack_end(overlay)  # packé après les boutons : juste à leur gauche
+    header.set_title_widget(Gtk.Box())  # pas de titre de fenêtre
     return header, search, pills
 
 
@@ -353,7 +378,6 @@ class GameCard(Gtk.Box):
                          valign=Gtk.Align.START, width_request=width)
         self.add_css_class("game-card")
         self.win, self.game = win, g
-        self._detail_timer = 0
         self._popover = None
         running = g.slug in win.running
         installing = g.slug in win.installing
@@ -454,16 +478,17 @@ class GameCard(Gtk.Box):
         menu_click = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
         menu_click.connect("pressed", self._on_menu_click)
         self.add_controller(menu_click)
-        self.connect("unrealize", lambda *_: self._cancel_detail())  # carte retirée : pas de page fantôme
 
     def set_card_width(self, width: int) -> None:
         self.set_size_request(width, -1)
         self.cover.set_card_width(width)
 
     def _cancel_detail(self) -> None:
-        if self._detail_timer:
-            GLib.source_remove(self._detail_timer)
-            self._detail_timer = 0
+        # Le minuteur vit sur la fenêtre : un rafraîchissement qui remplace la carte ne perd pas le clic.
+        src = getattr(self.win, "_pending_detail", 0)
+        if src:
+            GLib.source_remove(src)
+            self.win._pending_detail = 0
 
     def _on_pressed(self, _gesture, n_press, x, y) -> None:
         if _inside_button(self.pick(x, y, Gtk.PickFlags.DEFAULT), self):
@@ -473,7 +498,7 @@ class GameCard(Gtk.Box):
             # Page de détail différée : un second clic dans le délai de double-clic lance le jeu.
             self._cancel_detail()
             delay = Gtk.Settings.get_default().props.gtk_double_click_time
-            self._detail_timer = GLib.timeout_add(delay, self._open_detail)
+            self.win._pending_detail = GLib.timeout_add(delay, self._open_detail, slug)
         elif n_press == 2:
             self._cancel_detail()
             if self.game.status == library.READY and slug not in self.win.running:
@@ -481,9 +506,9 @@ class GameCard(Gtk.Box):
             else:
                 self.win.show_detail(slug)  # rien à lancer : le double-clic ouvre la page
 
-    def _open_detail(self) -> bool:
-        self._detail_timer = 0
-        self.win.show_detail(self.game.slug)
+    def _open_detail(self, slug: str) -> bool:
+        self.win._pending_detail = 0
+        self.win.show_detail(slug)
         return False
 
     def _on_menu_click(self, _gesture, _n_press, x, y) -> None:
