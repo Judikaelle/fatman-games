@@ -61,12 +61,12 @@ Chaque partie est notée dans `sessions.jsonl`, dans le dossier du jeu, quelle q
 
 ### Les cartes
 
-- **Page du jeu** : un clic sur la jaquette (ou Espace sur une carte sélectionnée au clavier) ouvre la page du jeu ; Entrée lance le jeu (et ouvre sa page s'il n'est pas prêt). Un double-clic ne lance plus le jeu : utilise **Jouer**. Retour à la bibliothèque avec la flèche en haut à gauche, la touche Échap, ou le bouton précédent de la souris.
+- **Page du jeu** : un clic sur une carte (ou Espace sur une carte sélectionnée au clavier) ouvre la page du jeu ; un double-clic ou Entrée lance le jeu (et ouvre sa page s'il n'est pas prêt). Clic droit, ou le bouton « … » qui apparaît au survol, ouvre le menu du jeu. Retour à la bibliothèque avec la flèche en haut à gauche, la touche Échap, ou le bouton précédent de la souris.
 - **Jaquette** : l'appli cherche le nom du jeu sur la boutique Steam (seul le nom est envoyé) et garde l'image dans `cover.jpg`. Sans correspondance, la carte affiche un dégradé avec l'icône du `.exe`. Pour la changer, ouvre la page du jeu et choisis **Changer la jaquette…** : un résultat de la recherche Steam, ou une image de ton disque (PNG, JPEG ou WebP). **Revenir à l'automatique** remet la jaquette trouvée automatiquement ; sans correspondance sur Steam, la carte reprend le dégradé, et hors ligne ta jaquette reste en place. Pas besoin de remplacer `cover.jpg` à la main. Si le jeu est dans Steam, la nouvelle jaquette y est renvoyée.
 - **Temps de jeu** et date de dernière partie, comptés quelle que soit la façon de lancer le jeu (appli, menu ou Steam).
 - **Badges** : *Installation*, avec une barre de progression ; *À configurer*, quand le `.exe` reste à choisir ; *En attente*, avec son rang dans la file d'installation ; *Échec*, quand l'installation automatique n'a rien installé, ou quand l'installateur est introuvable ou n'a pas pu démarrer ; *En attente de Steam*, quand le jeu sera ajouté à la fermeture de Steam ; *En cours*, avec un bouton Arrêter.
 - **Recherche** par nom, avec le champ en haut de la fenêtre.
-- **Tri et filtres** : le bouton à côté du compteur « Bibliothèque » trie les jeux par dernière partie, nom, temps de jeu ou date d'installation, et peut n'afficher que les jeux jamais lancés ou ceux à configurer ou en échec. Ton choix est retenu.
+- **Tri, filtres et taille** : les pastilles en haut (*Tous*, *Jamais lancés*, *À configurer*) filtrent la bibliothèque. À droite du compteur « Bibliothèque », *Trier* classe les jeux par dernière partie, nom, temps de jeu ou date d'installation, et *Taille* choisit des jaquettes petites, moyennes ou grandes ; la grille remplit toute la largeur de la fenêtre. Tes choix sont retenus.
 
 ### Page du jeu
 
@@ -198,6 +198,7 @@ Le fichier `~/.config/fatman-games/config.json` reste possible à la main. Il es
 - `skip_installer_extras` : empêche les programmes que les repacks lancent en fin d'installation de démarrer : la vérification QuickSFV, dont la fenêtre bloque la fin de l'installation, et l'installateur web de DirectX, inutile avec Proton (activé par défaut).
 - `auto_backup`, `auto_backup_keep` : sauvegarde automatique des saves après une partie d'au moins 2 minutes, et nombre de sauvegardes automatiques gardées par jeu (voir « Sauvegarde des saves »).
 - `sort`, `filter` : tri (`recent`, `name`, `playtime`, `installed`) et filtre (`all`, `never`, `todo`) de la bibliothèque, retenus automatiquement.
+- `cover_size` : taille des jaquettes de la bibliothèque (`small`, `medium`, `large`).
 - `watch_dir` : dossier de téléchargements surveillé (vide : désactivé).
 - `proton` : chemin d'un Proton par défaut. S'il est vide, l'appli choisit Proton-CachyOS s'il est présent, sinon le GE-Proton le plus récent, sinon n'importe quel Proton trouvé dans `~/.local/share/Steam/compatibilitytools.d` ou `/usr/share/steam/compatibilitytools.d`.
 
