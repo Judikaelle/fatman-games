@@ -29,29 +29,6 @@ def _date(ts: float) -> str:
 CARD_W = 170  # provisoire : la largeur deviendra dynamique avec la grille
 
 
-def _hero_texture(g: library.Game, scale: int = 1):
-    """Grande illustration Steam ; à défaut la jaquette floutée (Pillow) ; sinon rien."""
-    if g.hero.exists():
-        try:
-            return Gdk.Texture.new_from_filename(str(g.hero))
-        except GLib.Error:
-            pass
-    if not g.cover.exists():
-        return None
-    try:
-        import io
-        from PIL import Image, ImageFilter
-        im = Image.open(g.cover).convert("RGB")
-        w = 1280
-        h = round(w * im.height / im.width)
-        im = im.resize((w, h)).crop((0, h // 4, w, h // 4 + 420)).filter(ImageFilter.GaussianBlur(28))
-        buf = io.BytesIO()
-        im.save(buf, "PNG")
-        return Gdk.Texture.new_from_bytes(GLib.Bytes.new(buf.getvalue()))
-    except Exception:  # Pillow absent ou image illisible : pas de bandeau
-        return None
-
-
 def _steam_done_text(games, updating) -> str:
     """Message après passage dans Steam ; `updating` : slugs déjà dans Steam avant (mise à jour)."""
     ups = sum(g.slug in updating for g in games)
@@ -465,39 +442,9 @@ class Window(Adw.ApplicationWindow):
         while (c := self.hero_slot.get_first_child()):
             self.hero_slot.remove(c)
         g, kicker = self._hero_game(games)
-        tex = _hero_texture(g, self.get_scale_factor()) if g else None
-        self.hero_slot.set_visible(bool(tex) and not self.search.get_text().strip())
-        if not tex:
-            return
-        pic = Gtk.Picture(paintable=tex, can_shrink=True, content_fit=Gtk.ContentFit.COVER, height_request=260)
-        overlay = Gtk.Overlay(child=pic, css_classes=["hero"], overflow=Gtk.Overflow.HIDDEN)
-        overlay.add_overlay(Gtk.Box(css_classes=["hero-scrim"]))
-        info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.END,
-                       halign=Gtk.Align.START, margin_start=32, margin_bottom=28, margin_end=32)
-        running = g.slug in self.running
-        info.append(Gtk.Label(label="En cours de jeu" if running else kicker, xalign=0,
-                              css_classes=["hero-kicker"]))
-        info.append(Gtk.Label(label=g.name, xalign=0, wrap=True, css_classes=["hero-title"]))
-        facts = []
-        if g.last_played:
-            facts.append(f"Dernière partie {timefmt.since(g.last_played)}")
-        if g.playtime >= 60:
-            facts.append(f"{timefmt.duration(g.playtime)} de jeu au total")
-        if facts:
-            info.append(Gtk.Label(label=", ".join(facts) if len(facts) == 1
-                                  else f"{facts[0]}, {facts[1][0].lower()}{facts[1][1:]}",
-                                  xalign=0, css_classes=["hero-sub"]))
-        target = GLib.Variant("s", g.slug)
-        btn = Gtk.Button(action_name="win.stop" if running else "win.play", action_target=target,
-                         halign=Gtk.Align.START, margin_top=14)
-        btn.set_child(Adw.ButtonContent(label="Arrêter" if running else "Jouer",
-                                        icon_name="media-playback-stop-symbolic" if running
-                                        else "media-playback-start-symbolic"))
-        btn.add_css_class("destructive-action" if running else "suggested-action")
-        btn.add_css_class("hero-play")
-        info.append(btn)
-        overlay.add_overlay(info)
-        self.hero_slot.append(overlay)
+        self.hero_slot.set_visible(g is not None and not self.search.get_text().strip())
+        if g:
+            self.hero_slot.append(library_view.build_hero(self, g, kicker, g.slug in self.running))
 
     def _fetch_covers(self, todo) -> None:
         if not todo or self.fetching:
@@ -531,6 +478,38 @@ class Window(Adw.ApplicationWindow):
         box.set_card_width(CARD_W)
         return box
 
+    def _game_menu(self, g: library.Game) -> Gio.Menu:
+        """Menu des actions d'un jeu (carte et bandeau)."""
+        target = GLib.Variant("s", g.slug)
+        menu = Gio.Menu()
+        waiting = g.status == library.READY and g.steam_pending
+        if waiting:
+            steam_entries = [("Annuler la mise à jour dans Steam" if g.steam_shortcut
+                              else "Annuler l'ajout à Steam", "steam-cancel")]
+        elif g.steam_shortcut:
+            steam_entries = [("Mettre à jour dans Steam", "steam-update"), ("Retirer de Steam", "steam")]
+        else:
+            steam_entries = [("Ajouter à Steam", "steam")]
+        sections = [
+            [("Réglages…", "settings"), *steam_entries],
+            [("Ouvrir le dossier", "open-dir")],
+            [("Désinstaller…", "uninstall")],
+        ]
+        if g.status == library.QUEUED:
+            sections = [[("Installer maintenant", "queue-first"), ("Retirer de la file", "queue-remove")]]
+        if g.status == library.FAILED:
+            sections.insert(0, [("Réessayer avec la fenêtre", "retry-install")])
+        elif g.status == library.NEEDS_EXE or (g.status == library.INSTALLING and g.slug not in self.installing):
+            sections.insert(0, [("Choisir le .exe", "change-exe")])
+        for entries in sections:
+            sec = Gio.Menu()
+            for label, action in entries:
+                item = Gio.MenuItem.new(label, None)
+                item.set_action_and_target_value(f"win.{action}", target)
+                sec.append_item(item)
+            menu.append_section(None, sec)
+        return menu
+
     def _card(self, g: library.Game) -> Gtk.Widget:
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, width_request=CARD_W,
                        halign=Gtk.Align.CENTER, valign=Gtk.Align.START)
@@ -553,29 +532,7 @@ class Window(Adw.ApplicationWindow):
             overlay.add_overlay(b)
 
         target = GLib.Variant("s", g.slug)
-        menu = Gio.Menu()
-        waiting = g.status == library.READY and g.steam_pending
-        if waiting:
-            steam_entries = [("Annuler la mise à jour dans Steam" if g.steam_shortcut
-                              else "Annuler l'ajout à Steam", "steam-cancel")]
-        elif g.steam_shortcut:
-            steam_entries = [("Mettre à jour dans Steam", "steam-update"), ("Retirer de Steam", "steam")]
-        else:
-            steam_entries = [("Ajouter à Steam", "steam")]
-        sections = [
-            [("Réglages…", "settings"), *steam_entries],
-            [("Ouvrir le dossier", "open-dir")],
-            [("Désinstaller…", "uninstall")],
-        ]
-        if g.status == library.QUEUED:
-            sections = [[("Installer maintenant", "queue-first"), ("Retirer de la file", "queue-remove")]]
-        for entries in sections:
-            sec = Gio.Menu()
-            for label, action in entries:
-                item = Gio.MenuItem.new(label, None)
-                item.set_action_and_target_value(f"win.{action}", target)
-                sec.append_item(item)
-            menu.append_section(None, sec)
+        menu = self._game_menu(g)
         # Le menu va à côté du nom, sous la jaquette, pour ne rien cacher de l'image.
         mb = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu, valign=Gtk.Align.CENTER,
                             tooltip_text="Plus d'actions")

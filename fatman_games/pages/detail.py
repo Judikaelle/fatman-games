@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, Gdk, GLib, Gtk
 
 from .. import config, installqueue, library, saves, stats, timefmt
 from ..detect import human_size
@@ -22,6 +22,29 @@ def _mtime(p: Path) -> float:
         return p.stat().st_mtime
     except OSError:
         return 0.0
+
+
+def _hero_texture(g: library.Game, scale: int = 1):
+    """Grande illustration Steam ; à défaut la jaquette floutée (Pillow) ; sinon rien."""
+    if g.hero.exists():
+        try:
+            return Gdk.Texture.new_from_filename(str(g.hero))
+        except GLib.Error:
+            pass
+    if not g.cover.exists():
+        return None
+    try:
+        import io
+        from PIL import Image, ImageFilter
+        im = Image.open(g.cover).convert("RGB")
+        w = 1280
+        h = round(w * im.height / im.width)
+        im = im.resize((w, h)).crop((0, h // 4, w, h // 4 + 420)).filter(ImageFilter.GaussianBlur(28))
+        buf = io.BytesIO()
+        im.save(buf, "PNG")
+        return Gdk.Texture.new_from_bytes(GLib.Bytes.new(buf.getvalue()))
+    except Exception:  # Pillow absent ou image illisible : pas de bandeau
+        return None
 
 
 def _signature(win, g: library.Game) -> tuple:
@@ -50,7 +73,6 @@ def _row(g: library.Game, title: str, action: str, subtitle: str = "", icon: str
 
 
 def _header(win, page, g: library.Game) -> Gtk.Widget:
-    from ..ui import _hero_texture   # import tardif : ui.py importe ce module
     key = _mtime(g.hero), _mtime(g.cover)
     cache = getattr(page, "hero_cache", None)
     if cache and cache[0] == key:

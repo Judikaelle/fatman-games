@@ -10,9 +10,9 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gsk", "4.0")
 gi.require_version("Graphene", "1.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Graphene, Gsk, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Graphene, Gsk, Gtk, Pango  # noqa: E402
 
-from . import library  # noqa: E402
+from . import library, timefmt  # noqa: E402
 from .layout import FILTER_PILLS, cover_height, width_bucket  # noqa: E402
 
 COVER_RADIUS = 14
@@ -166,3 +166,66 @@ def build_header(win) -> tuple[Gtk.Widget, Gtk.SearchEntry, dict[str, Gtk.Toggle
     overlay.add_overlay(hint)
     header.set_title_widget(overlay)
     return header, search, pills
+
+
+HERO_COVER_W = 172
+
+
+def _hero_facts(g: library.Game) -> str:
+    facts = []
+    if g.last_played:
+        facts.append(f"Dernière partie {timefmt.since(g.last_played)}")
+    if g.playtime >= 60:
+        facts.append(f"{timefmt.duration(g.playtime)} de jeu au total")
+    if len(facts) == 2:
+        return f"{facts[0]}, {facts[1][0].lower()}{facts[1][1:]}"
+    return facts[0] if facts else ""
+
+
+def build_hero(win, g: library.Game, kicker: str, running: bool) -> Gtk.Widget:
+    """Bandeau « Reprendre » : état, faits, titre, bouton Jouer/Arrêter et menu à gauche ; jaquette à droite."""
+    hero = Gtk.Box(spacing=32, css_classes=["hero-card"])
+
+    info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, hexpand=True, valign=Gtk.Align.CENTER)
+    pill = Gtk.Label(label="En cours de jeu" if running else kicker, xalign=0, halign=Gtk.Align.START,
+                     css_classes=["hero-pill", "live"] if running else ["hero-pill"])
+    info.append(pill)
+    facts = _hero_facts(g)
+    if facts:
+        info.append(Gtk.Label(label=facts, xalign=0, wrap=True, css_classes=["hero-facts"]))
+    info.append(Gtk.Label(label=g.name, xalign=0, wrap=True, lines=2, ellipsize=Pango.EllipsizeMode.END,
+                          max_width_chars=1, hexpand=True, tooltip_text=g.name,
+                          css_classes=["display", "hero-name"]))
+
+    actions = Gtk.Box(spacing=10, margin_top=8)
+    play = Gtk.Button(action_name="win.stop" if running else "win.play",
+                      action_target=GLib.Variant("s", g.slug), valign=Gtk.Align.CENTER)
+    play.set_child(Adw.ButtonContent(label="Arrêter" if running else "Jouer",
+                                     icon_name="media-playback-stop-symbolic" if running
+                                     else "media-playback-start-symbolic"))
+    play.add_css_class("play-pill")
+    if running:
+        play.add_css_class("stop")
+    actions.append(play)
+    more = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=win._game_menu(g),
+                          valign=Gtk.Align.CENTER, tooltip_text="Plus d'actions")
+    more.add_css_class("circular")
+    more.add_css_class("round-btn")
+    actions.append(more)
+    info.append(actions)
+    hero.append(info)
+
+    if g.cover.exists() and cover_texture(g.cover, HERO_COVER_W, win.get_scale_factor()):
+        cover = CoverArt(g.cover, HERO_COVER_W)
+    else:
+        cover = FallbackCover(g.name, g.icon)
+        cover.set_card_width(HERO_COVER_W)
+    cover.add_css_class("hero-cover")
+    cover.set_halign(Gtk.Align.END)
+    cover.set_valign(Gtk.Align.CENTER)
+    hero.append(cover)
+
+    click = Gtk.GestureClick()
+    click.connect("released", lambda gst, n, x, y: n == 1 and win.show_detail(g.slug))
+    cover.add_controller(click)
+    return hero

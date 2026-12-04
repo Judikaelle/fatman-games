@@ -36,6 +36,16 @@ CSS = b"""
 .hero-title { color: white; font-size: 26pt; font-weight: 800; letter-spacing: -0.5px; }
 .hero-sub { color: alpha(white, 0.8); font-size: 10.5pt; }
 .hero-play { border-radius: 999px; font-weight: 800; font-size: 12pt; padding: 10px 28px; }
+.hero-card { background: #1e1826; border-radius: 24px; padding: 28px 32px; box-shadow: 0 12px 32px alpha(black, 0.35); }
+.hero-pill { background: alpha(#ff4f6d, 0.16); color: #ff9db0; border-radius: 999px; padding: 4px 14px;
+  font-size: 10.5pt; font-weight: 700; }
+.hero-pill.live { background: alpha(#ffb547, 0.16); color: #ffb547; }
+.hero-facts { color: #b3a9be; font-size: 10.5pt; }
+.hero-name { color: #f6f1f9; font-size: 54px; }
+.play-pill { background: linear-gradient(120deg, #ff9a4d, #ff4f6d 55%, #d9338f); color: white; border-radius: 999px;
+  font-weight: 800; font-size: 12pt; padding: 10px 30px; box-shadow: none; }
+.play-pill.stop { background: #2c2436; color: #f6f1f9; }
+.hero-cover { border-radius: 14px; box-shadow: 0 10px 28px alpha(black, 0.5); }
 .section-title { font-size: 13pt; font-weight: 800; margin-top: 28px; margin-bottom: 14px; }
 .section-count { font-size: 10.5pt; opacity: 0.55; margin-top: 28px; margin-bottom: 14px; }
 .game-grid > flowboxchild,
